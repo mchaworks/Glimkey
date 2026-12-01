@@ -18,7 +18,7 @@ enum class CustomFont(val id: String, val label: String, val overlay: Int) {
     SERIF("serif", "Serif", R.style.Overlay_Font_Serif),
     MONO("mono", "Monospace", R.style.Overlay_Font_Mono),
     CONDENSED("condensed", "Condensed", R.style.Overlay_Font_Condensed),
-    PIXEL("pixel", "Pixel", R.style.Overlay_Font_Mono);
+    PIXEL("pixel", "Pixel", R.style.Overlay_Font_Pixel);
 
     companion object { fun of(id: String?) = values().firstOrNull { it.id == id } ?: ROUNDED }
 }
@@ -224,7 +224,7 @@ class CustomTheme(
         fun fromTheme(c: Context, th: KbTheme): CustomTheme {
             val font = when (th) {
                 KbTheme.PAPER -> CustomFont.SERIF; KbTheme.TERMINAL -> CustomFont.MONO; KbTheme.MECHANICAL -> CustomFont.CLEAN
-                KbTheme.PIXEL -> CustomFont.PIXEL; KbTheme.LCD -> CustomFont.CONDENSED; else -> CustomFont.ROUNDED
+                KbTheme.PIXEL -> CustomFont.MONO; KbTheme.LCD -> CustomFont.CONDENSED; else -> CustomFont.ROUNDED
             }
             val colors = if (th.isGlass) {
                 val t = KbTokens(c, th)

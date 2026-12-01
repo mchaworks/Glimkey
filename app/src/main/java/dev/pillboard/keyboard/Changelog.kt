@@ -5,12 +5,22 @@ object Changelog {
     class Entry(val title: String, val notes: List<String>)
 
     val entries = listOf(
+        Entry("Fixes", listOf(
+            "Reset all keeps your notes, snippets, saved themes and username",
+            "The studio reopens after a rotation, and Back is ignored while it closes",
+            "Calculator: 200+10% is now 220",
+            "Backups no longer include weekly typing stats, and Android cloud backup is off",
+            "The update check says so when it cannot read the release, instead of \"up to date\"",
+            "Custom font Pixel is now its own font, not a copy of Monospace",
+        )),
         Entry("Studio mode", listOf(
             "Build your own › Open studio: the keyboard floats over a backdrop that follows your theme",
             "The controls sit in a rounded bottom sheet: drag it down to a slim bar to judge the keyboard on its own, drag it up to edit",
             "Tap the shell, a key or Enter on the floating keyboard to change that color right away",
+            "Theme › Build your own keyboard now opens the studio right away, with no page in between",
             "Update page: the changelog of one build now sits in a bottom sheet you open and close, with a button to older changes on GitHub",
             "Liquid Glass in dark mode: the press glow is fainter. Light mode is unchanged",
+            "Advanced › Liquid Glass glow (dark mode): dim or brighten the press glow (0–60%) and make it smaller or larger",
         )),
         Entry("Build your own keyboard", listOf(
             "New Custom theme: Appearance › Theme & mode › Build your own, with its own page and a live keyboard preview",

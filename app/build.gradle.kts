@@ -21,9 +21,11 @@ android {
     signingConfigs {
         create("glimkey") {
             storeFile = file("glimkey.jks")
-            storePassword = "glimkey"
+            // the public key above is the fallback so existing installs keep updating; set GLIMKEY_KS_PASS / GLIMKEY_KEY_PASS
+            // (CI secrets) together with a private keystore to stop anyone else from signing a "Glimkey update"
+            storePassword = System.getenv("GLIMKEY_KS_PASS") ?: "glimkey"
             keyAlias = "glimkey"
-            keyPassword = "glimkey"
+            keyPassword = System.getenv("GLIMKEY_KEY_PASS") ?: "glimkey"
         }
     }
     buildTypes {

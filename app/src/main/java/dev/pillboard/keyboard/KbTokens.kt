@@ -136,6 +136,12 @@ class KbTokens(ctx0: Context, val theme: KbTheme = KbTheme.current(ctx0), custom
         (if (blurOn) minOf(opacity, Prefs.int(ctx, "key_tint", 100).coerceIn(30, 100)) else opacity) * 255 / 100
     } else 255
     val keyDepth: Float = (if (isGlass) Prefs.int(ctx, "key_depth", 0).coerceIn(0, 100) / 100f else 0f).also { keyDepthGlobal = it }
+    /**
+     * Press glow of the glass shell. Light glass keeps the full light (30%, 86dp). Dark glass is user-tunable in
+     * Settings > Advanced > Dark glow: strength (default 6%, a faint trace) and size (default 86dp).
+     */
+    val glowStrength: Float = if (night) Prefs.int(ctx, "glow_dark", 6).coerceIn(0, 60) / 100f else 0.30f
+    val glowSizeDp: Float = if (night) Prefs.int(ctx, "glow_dark_size", 86).coerceIn(30, 220).toFloat() else 86f
     private fun ka(c: Int) = if (keyAlpha >= 255) c else ColorUtils.setAlphaComponent(c, keyAlpha)
     private val keyBase = p?.key ?: seedTri?.takeIf { night }?.let { if (mono) 0xFF3D3D3D.toInt() else ColorUtils.blendARGB(0xFF3C3C42.toInt(), it.pc, 0.20f) } ?: if (night) tone(c(MR.attr.colorSurfaceContainerHighest, 0xFF36343B.toInt()), Color.WHITE, 0.10f)
               else c(MR.attr.colorSurfaceContainerLowest, Color.WHITE)

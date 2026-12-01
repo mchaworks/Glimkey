@@ -41,6 +41,22 @@ jobs:
         with:
           name: glimkey-apk
           path: Glimkey-v${{ env.APP_VERSION }}-build-${{ github.run_number }}.apk
+      - name: Release notes
+        if: github.event_name != 'pull_request'
+        env:
+          RUN: ${{ github.run_number }}
+        run: |
+          # the newest Changelog.kt entry as "* " bullets: the app's Update page reads exactly these lines
+          python3 - <<'PY' > release-notes.md
+          import os, re
+          s = open("app/src/main/java/dev/pillboard/keyboard/Changelog.kt", encoding="utf-8").read()
+          m = re.search(r'Entry\("(.*?)", listOf\((.*?)\n\s*\)\),', s, re.S)
+          print("Glimkey v%s (build %s, %s)." % (os.environ["APP_VERSION"], os.environ["RUN"], os.environ["GITHUB_SHA"][:7]))
+          if m:
+              print()
+              for n in re.findall(r'^\s*"((?:[^"\\]|\\.)*)",?\s*$', m.group(2), re.M):
+                  print("* " + n.replace('\\"', '"'))
+          PY
       - name: Publish release
         if: github.event_name != 'pull_request'
         env:
@@ -50,6 +66,6 @@ jobs:
           gh release create "v${APP_VERSION}" \
             "Glimkey-v${APP_VERSION}-build-${{ github.run_number }}.apk" \
             --title "Glimkey v${APP_VERSION}" \
-            --notes "Glimkey v${APP_VERSION} (build ${{ github.run_number }}, ${GITHUB_SHA::7})." \
+            --notes-file release-notes.md \
             --target "${{ github.sha }}" \
             --latest

@@ -53,13 +53,27 @@ internal object TypingStats {
         if (burstChars == 0 || now - burstLast > IDLE_MS) { endBurst(); burstStart = now }
         burstLast = now; burstChars++
         pendingKeys++
-        clock.timeInMillis = System.currentTimeMillis(); pendingHours[clock.get(Calendar.HOUR_OF_DAY)]++
+        clock.timeZone = java.util.TimeZone.getDefault(); clock.timeInMillis = System.currentTimeMillis(); pendingHours[clock.get(Calendar.HOUR_OF_DAY)]++
         if (s.length == 1) { val l = s[0].lowercaseChar(); if (l in 'a'..'z') pendingLetters[l - 'a']++ }
         if (pendingKeys >= 40) flush(c)
     }
 
     fun delete(c: Context) { if (enabled(c)) { pendingDels++; burstLast = SystemClock.uptimeMillis() } }
     fun word(c: Context) { if (enabled(c)) pendingWords++ }
+
+    private var prunedOn = ""
+
+    /** Once a day: drops daily counters older than the 400 days the streak looks at and weekly ones older than the 60 weeks Reset covers. */
+    private fun prune(c: Context) {
+        val today = dayKey(); if (prunedOn == today) return
+        prunedOn = today
+        val dayCut = dayKey(400).removePrefix("st_d_"); val weekCut = weekStart(60)
+        val old = Prefs.keys(c).filter { k ->
+            (k.startsWith("st_d_") && k.length == 13 && k.substring(5) < dayCut) ||
+                (k.startsWith("stw_") && k.length > 12 && k.substring(4, 12) < weekCut)
+        }
+        if (old.isNotEmpty()) Prefs.remove(c, old)
+    }
 
     fun flush(c: Context) {
         endBurst()
@@ -86,6 +100,7 @@ internal object TypingStats {
         Prefs.setStr(c, wk + "_h", wh.joinToString(",")); Prefs.setStr(c, "st_hours", ah.joinToString(","))
         pendingKeys = 0; pendingDels = 0; pendingWords = 0; pendingMs = 0L; pendingBest = 0
         pendingLetters.fill(0); pendingHours.fill(0)
+        prune(c)
     }
 
     private fun csv(c: Context, k: String, n: Int): IntArray {

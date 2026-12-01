@@ -10,7 +10,7 @@ import org.json.JSONObject
  */
 internal object Snippets {
     const val PREF = "snippets_on"
-    private const val STORE = "snippets"
+    const val STORE = "snippets"
 
     class Snippet(val key: String, val text: String)
 

@@ -26,8 +26,6 @@ import androidx.core.graphics.ColorUtils
  * edge/rim effect; the shell edge is just the hairline stroke. Output is premultiplied. Compiled once per process;
  * any compile failure just disables the layer.
  */
-/** Strength of the press glow: light glass keeps the full light, dark glass only a faint trace of it. */
-internal fun glassGlow(night: Boolean) = if (night) 0.06f else 0.30f
 
 internal object GlassShader {
     const val SRC = """
@@ -37,6 +35,7 @@ internal object GlassShader {
         uniform float2 touch;
         uniform float touchAmt;
         uniform float touchGlow;
+        uniform float glowSize;
 
         float sdRoundRect(float2 p, float2 halfSize, float r) {
             float2 q = abs(p) - halfSize + float2(r, r);
@@ -50,7 +49,7 @@ internal object GlassShader {
             float cov = clamp(0.5 - d / 1.5, 0.0, 1.0);
 
             // press glow
-            float2 dt = (fragCoord - touch) / (86.0 * dpx);
+            float2 dt = (fragCoord - touch) / (glowSize * dpx);
             float lit = clamp(exp(-dot(dt, dt)) * touchAmt * touchGlow * cov, 0.0, 1.0);
             return half4(half(lit), half(lit), half(lit), half(lit));
         }
@@ -74,14 +73,15 @@ internal class GlassShaderLayer {
     private val shader = RuntimeShader(GlassShader.SRC)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).also { it.shader = shader }
 
-    fun draw(canvas: Canvas, rect: RectF, radius: Float, density: Float, night: Boolean,
-             touchX: Float, touchY: Float, touchAmt: Float, glow: Boolean) {
+    fun draw(canvas: Canvas, rect: RectF, radius: Float, density: Float, glow: Float, glowSize: Float,
+             touchX: Float, touchY: Float, touchAmt: Float) {
         shader.setFloatUniform("resolution", rect.width(), rect.height())
         shader.setFloatUniform("radius", radius)
         shader.setFloatUniform("dpx", density)
         shader.setFloatUniform("touch", touchX, touchY)
         shader.setFloatUniform("touchAmt", touchAmt)
-        shader.setFloatUniform("touchGlow", if (!glow) 0f else glassGlow(night))
+        shader.setFloatUniform("touchGlow", glow)
+        shader.setFloatUniform("glowSize", glowSize)
         canvas.drawRoundRect(rect, radius, radius, paint)
     }
 }
@@ -112,6 +112,7 @@ internal object BlobShader {
         uniform float2 touch;
         uniform float touchAmt;
         uniform float touchGlow;
+        uniform float glowSize;
 
         float sdRR(float2 p, float4 r, float rad) {
             float2 c = float2((r.x + r.z) * 0.5, (r.y + r.w) * 0.5);
@@ -137,7 +138,7 @@ internal object BlobShader {
             float4 col = float4(fillC.rgb * fa, fa);
 
             // press glow (same light pool as GlassShader)
-            float2 dt = (fc - touch) / (86.0 * dpx);
+            float2 dt = (fc - touch) / (glowSize * dpx);
             float lit = clamp(exp(-dot(dt, dt)) * touchAmt * touchGlow * cov, 0.0, 1.0);
             col = float4(float3(lit, lit, lit) + col.rgb * (1.0 - lit), lit + col.a * (1.0 - lit));
 
@@ -166,7 +167,7 @@ internal class BlobShaderLayer {
 
     fun draw(canvas: Canvas, w: Float, h: Float, shell: RectF, shellR: Float, cap: RoundRectState, glue: Float,
              cutY: Float, cutK: Float, strokeW: Float, fill: Int, stroke: Int, density: Float,
-             touchX: Float, touchY: Float, touchAmt: Float, touchGlow: Float) {
+             touchX: Float, touchY: Float, touchAmt: Float, touchGlow: Float, glowSize: Float) {
         shader.setFloatUniform("shellRect", shell.left, shell.top, shell.right, shell.bottom)
         shader.setFloatUniform("shellR", shellR)
         shader.setFloatUniform("capRect", cap.l, cap.t, cap.r, cap.b)
@@ -181,6 +182,7 @@ internal class BlobShaderLayer {
         shader.setFloatUniform("touch", touchX, touchY)
         shader.setFloatUniform("touchAmt", touchAmt)
         shader.setFloatUniform("touchGlow", touchGlow)
+        shader.setFloatUniform("glowSize", glowSize)
         canvas.drawRect(0f, 0f, w, h, paint)
     }
 }
@@ -430,7 +432,7 @@ class GlassSurfaceDrawable(
             val dens = density()
             b.draw(canvas, w.toFloat(), h.toFloat(), rect, radius, c, glue(),
                 rect.top + CUT_DP * dens, CUT_DP * dens, strokePaint.strokeWidth, fill, t.glassStroke, dens,
-                touchX, touchY, touchAmt, if (!useShader) 0f else glassGlow(t.night))
+                touchX, touchY, touchAmt, if (!useShader) 0f else t.glowStrength, t.glowSizeDp)
             canvas.restoreToCount(save)
             return
         }
@@ -441,7 +443,7 @@ class GlassSurfaceDrawable(
 
         val s = shader
         if (s != null && Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated) {
-            s.draw(canvas, rect, radius, density(), t.night, touchX, touchY, touchAmt, useShader)
+            s.draw(canvas, rect, radius, density(), if (useShader) t.glowStrength else 0f, t.glowSizeDp, touchX, touchY, touchAmt)
         } else if (style != Style.SHELL) {
             // soft light falling on the upper part of the shell, clipped to the rounded top
             val glowH = minOf(h * 0.55f, 96.dp.toFloat())

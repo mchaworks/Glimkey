@@ -49,7 +49,7 @@ class SettingsActivity : Activity() {
         LOOK_FX("Effects", "Tap and back effects, animation", R.drawable.ic_set_sparkle, parent = APPEARANCE),
         LAYOUT("Layout", "Style, number row, hints, one-handed, strip button, emoji", R.drawable.ic_set_layout),
         FEEDBACK("Feedback", "Haptics and typing sound", R.drawable.ic_set_feedback),
-        ADVANCED("Advanced", "Learned data, backup and restore, reset", R.drawable.ic_set_more),
+        ADVANCED("Advanced", "Dark glow, learned data, backup and restore, reset", R.drawable.ic_set_more),
         ABOUT("About", "Version, license, credits", R.drawable.ic_set_info),
         UPDATE("Update", "Check for a newer build", R.drawable.ic_set_update),
     }
@@ -58,6 +58,8 @@ class SettingsActivity : Activity() {
     private fun depth(p: Page): Int = when { p == Page.HOME -> 0; p.parent == null -> 1; p.parent?.parent == null -> 2; else -> 3 }
     private fun isPreviewPage(p: Page) = p.parent == Page.APPEARANCE || p == Page.LAYOUT || p == Page.LOOK_BUILDER
     private fun up() = go(page.parent ?: Page.HOME)
+    /** True while the theme builder is on screen: the studio floats over whatever page opened it. */
+    private fun building() = studio != null || page == Page.LOOK_BUILDER
 
     /** Single source of truth: pages and search both render from this list. */
     private class Item(val page: Page, val title: String, val keys: String, val group: String = "", val visible: () -> Boolean = { true }, val make: () -> View)
@@ -72,6 +74,7 @@ class SettingsActivity : Activity() {
     private var status: android.widget.TextView? = null
     private var previewHolder: LinearLayout? = null
     private var clSheet: ChangelogSheet? = null        // Update page: the changelog of one build, a bottom sheet that opens and closes
+    private var studioClosing = false                  // the studio is fading out: Back must not also leave the page underneath
     private var studio: BuilderStudio? = null          // studio mode of the theme builder: floating keyboard + minimizable sheet
     // fixed iOS-style nav bar: back button, small title that fades in once the large title scrolls away, hairline
     private lateinit var nav: FrameLayout
@@ -341,6 +344,12 @@ class SettingsActivity : Activity() {
             Item(Page.FEEDBACK, "Sound volume", "volume loud quiet click", group = "Typing sound", visible = { Prefs.bool(this, "sound", false) }) {
                 ui.slider("Sound volume", 10, 300, "sound_vol", 60, listOf("Quiet" to 30, "Standard" to 60, "Loud" to 100, "Max" to 300), unit = "%") { TypingSound.play(this, TypingSound.Kind.STANDARD) }
             },
+            Item(Page.ADVANCED, "Dark glow strength", "glow dark mode press glow light dim bright brightness liquid glass night intensity off", group = "Liquid Glass glow (dark mode)", visible = { KbTheme.current(this).isGlass }) {
+                ui.slider("Dark glow strength", 0, 60, "glow_dark", 6, listOf("Off" to 0, "Faint" to 6, "Medium" to 20, "Bright" to 40), unit = "%") { refreshPreview() }
+            },
+            Item(Page.ADVANCED, "Dark glow size", "glow dark mode press glow size big small wide spread radius liquid glass night", group = "Liquid Glass glow (dark mode)", visible = { KbTheme.current(this).isGlass }) {
+                ui.slider("Dark glow size", 30, 220, "glow_dark_size", 86, listOf("Small" to 50, "Standard" to 86, "Large" to 140, "Huge" to 200)) { refreshPreview() }
+            },
             Item(Page.ADVANCED, "Username", "username name profile greeting usn snippet", group = "Profile") {
                 ui.value("Username", Profile.name(this).ifEmpty { "Not set" }, "Greets you on Home. Type ${Profile.SNIPPET} and a space to insert it (Snippets).") { editUsername() }
             },
@@ -481,7 +490,9 @@ class SettingsActivity : Activity() {
 
     private fun closeStudio() {
         val s = studio ?: return
+        studioClosing = true
         s.close {
+            studioClosing = false
             menuRoot.removeView(s)
             if (studio === s) studio = null
             previewHolder = pinned.getChildAt(0) as? LinearLayout
@@ -611,7 +622,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun pickColor(slot: ColorSlot) {
-        ui.colorDialog(slot.title, CustomTheme.load(this).color(slot), slot.alpha, onClose = { if (page == Page.LOOK_BUILDER) renderBody(animate = true) }) { c ->
+        ui.colorDialog(slot.title, CustomTheme.load(this).color(slot), slot.alpha, onClose = { if (building()) renderBody(animate = true) }) { c ->
             Prefs.setInt(this, slot.key, c); customChanged()
         }
     }
@@ -772,7 +783,7 @@ class SettingsActivity : Activity() {
         val rows = mutableListOf<View>(ui.info("Installed", "Build $mine · ${versionName()}"))
         if (upd == Upd.AVAILABLE || upd == Upd.UP_TO_DATE || upd == Upd.DOWNLOADING || upd == Upd.READY) rows += ui.info("Latest", "Build $updBuild" + if (updDate.isNotEmpty()) " · $updDate" else "")
         body.addView(ui.box(rows), ui.lp())
-        body.addView(ui.note("Glimkey only goes online on this page, to read and download releases from github.com. Nothing about you is sent.", top = 12.dp))
+        body.addView(ui.note("On this page Glimkey reads and downloads releases from github.com. Nothing about you is sent.", top = 12.dp))
         if (upd == Upd.IDLE) body.post { if (page == Page.UPDATE) checkUpdate() }
         syncChangelogSheet()
     }
@@ -937,7 +948,7 @@ class SettingsActivity : Activity() {
                     ?: j.optString("tag_name").removePrefix("build-").toIntOrNull()
                     ?: 0
                 notes = body; date = j.optString("published_at").take(10)
-                res = if (n > mine) Upd.AVAILABLE else Upd.UP_TO_DATE
+                res = when { n <= 0 -> Upd.ERROR; n > mine -> Upd.AVAILABLE; else -> Upd.UP_TO_DATE }
             } catch (_: Exception) { res = Upd.ERROR }
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
@@ -981,7 +992,7 @@ class SettingsActivity : Activity() {
         super.onCreate(savedInstanceState)
         ui = SettingsUi(this)
         motion = SettingsMotion(this)
-        page = savedInstanceState?.getString("page")?.let { runCatching { Page.valueOf(it) }.getOrNull() } ?: Page.HOME
+        page = savedInstanceState?.getString("page")?.let { runCatching { Page.valueOf(it) }.getOrNull() }?.let { if (it == Page.LOOK_BUILDER) Page.LOOK_THEME else it } ?: Page.HOME
 
         top = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1070,6 +1081,7 @@ class SettingsActivity : Activity() {
             if (savedInstanceState != null) s.start(80L) else content.postDelayed({ s.start() }, Opening.MAX_MS + 500L)
         }
         maybeShowWhatsNew()
+        if (savedInstanceState?.getBoolean("studio_open") == true && setup == null) content.post { if (!isDestroyed && !isFinishing) openStudio() }
         scroll.doOnLayout { splashReady = true }      // rows are laid out: the splash can let go
         searchBar.post { (searchBar as? GlassBar)?.pulse(900) }
         if (savedInstanceState != null) {
@@ -1186,7 +1198,7 @@ class SettingsActivity : Activity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState); outState.putString("page", page.name); outState.putInt("scrollY", scroll.scrollY)
+        super.onSaveInstanceState(outState); outState.putBoolean("studio_open", studio != null); outState.putString("page", page.name); outState.putInt("scrollY", scroll.scrollY)
         setup?.let { outState.putInt("setup_step", it.stepIndex()); outState.putString("setup_draft", it.draftName()) }
     }
 
@@ -1194,6 +1206,7 @@ class SettingsActivity : Activity() {
     override fun onBackPressed() {
         when {
             setup?.back() == true -> Unit
+            studioClosing -> Unit
             studio != null -> closeStudio()
             clSheet?.collapse() == true -> Unit
             menu?.isOpen == true -> menu?.dismiss()
@@ -1219,6 +1232,7 @@ class SettingsActivity : Activity() {
      * also opens the new page out of the row that was tapped ([from]); going back folds the old page into that row.
      */
     private fun go(p: Page, from: View? = null) {
+        if (p == Page.LOOK_BUILDER) { openStudio(); return }      // Build your own IS the studio: no page in between
         val leaving = page
         val forward = depth(p) > depth(leaving)
         pageDir = if (forward) BlurDir.LEFT else BlurDir.RIGHT
@@ -1624,16 +1638,17 @@ class SettingsActivity : Activity() {
     }
 
     private fun confirmResetPage() {
-        var keys = pageKeys[page] ?: return
+        val pg = if (building()) Page.LOOK_BUILDER else page      // in the studio the page underneath is Theme & mode: never reset that one
+        var keys = pageKeys[pg] ?: return
         // the Keys page shows the key shape / spacing of the theme in use, so it resets the custom theme's only while that one is in use
-        if (page == Page.LOOK_KEYS && KbTheme.current(this) == KbTheme.CUSTOM) keys = keys + listOf(CustomTheme.K_KEY_R, CustomTheme.K_KEY_GAP)
-        val touchesCustom = page == Page.LOOK_BUILDER || CustomTheme.K_KEY_R in keys
-        val d = ui.dialog("Reset ${page.label}?")
+        if (pg == Page.LOOK_KEYS && KbTheme.current(this) == KbTheme.CUSTOM) keys = keys + listOf(CustomTheme.K_KEY_R, CustomTheme.K_KEY_GAP)
+        val touchesCustom = pg == Page.LOOK_BUILDER || CustomTheme.K_KEY_R in keys
+        val d = ui.dialog(if (pg == Page.LOOK_BUILDER) "Reset theme?" else "Reset ${pg.label}?")
             .setMessage("Only the options on this page return to their defaults.")
             .setPositiveButton("Reset") { _, _ ->
                 Prefs.remove(this, keys)
                 if (touchesCustom) CustomTheme.bump(this)      // the keyboard rebuilds on a new revision
-                recreate()
+                if (studio != null) { refreshPreview(); renderBody(animate = true) } else recreate()      // the studio just shows the starter look
             }
             .setNegativeButton("Cancel", null).create()
         d.setOnShowListener { ui.tint(d, destructive = true) }
@@ -1642,10 +1657,17 @@ class SettingsActivity : Activity() {
 
     private fun confirmReset() {
         val d = ui.dialog("Reset all keyboard settings?")
-            .setMessage("Themes, layout and preferences will return to their defaults.")
+            .setMessage("Themes, layout and preferences return to their defaults. Your notes, snippets, saved themes and username stay. Typing stats are cleared.")
             .setPositiveButton("Reset") { _, _ ->
                 val rev = Prefs.int(this, CustomTheme.REV, 0)
+                // what the person wrote or saved is not a setting: keep it through the reset
+                val keep = listOf(NoteStore.KEY, Snippets.STORE, CustomTheme.K_SAVED, Profile.NAME).associateWith { Prefs.str(this, it, "") }
+                val setupDone = Profile.setupDone(this)
+                val seenBuild = Prefs.int(this, "seen_build", 0)      // or the "What's new" sheet would show again after a reset
                 Prefs.clear(this)
+                Prefs.setInt(this, "seen_build", seenBuild)
+                keep.forEach { (k, v) -> if (v.isNotEmpty()) Prefs.setStr(this, k, v) }
+                if (setupDone) Profile.markDone(this)
                 Prefs.setInt(this, CustomTheme.REV, rev)       // keep the counter going up, then bump: the keyboard must rebuild
                 CustomTheme.bump(this)
                 go(Page.HOME); recreate()
@@ -1668,7 +1690,7 @@ class SettingsActivity : Activity() {
         // keycap shape morph: the keys that are rebuilt flow from the size the old ones had on screen (a running morph carries over)
         val before = ArrayList<KeyView>().also { collectKeys(holder, it) }.map { it.visualW to it.visualH }
         // while building, the preview shows the custom theme even if another one is in use
-        val th = if (page == Page.LOOK_BUILDER) KbTheme.CUSTOM else KbTheme.current(this)
+        val th = if (building()) KbTheme.CUSTOM else KbTheme.current(this)
         val t = KbTokens(this, th)
         val scale = if (studio != null) 0.92f else 0.6f        // the studio keyboard floats big; the pinned one is a miniature
         val h = (Prefs.int(this, "key_h", 50).dp * scale).toInt()

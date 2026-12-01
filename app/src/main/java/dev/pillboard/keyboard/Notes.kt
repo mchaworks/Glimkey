@@ -34,7 +34,7 @@ internal data class Note(val id: Long, val body: String, val updated: Long) {
 
 /** Notes live on the device only (the app's private preferences), newest first. A note that becomes empty is deleted. */
 internal object NoteStore {
-    private const val KEY = "notes_v1"
+    const val KEY = "notes_v1"
 
     fun all(c: Context): List<Note> = runCatching {
         val a = JSONArray(Prefs.str(c, KEY, "[]"))

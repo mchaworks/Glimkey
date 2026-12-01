@@ -4,14 +4,23 @@ import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
 
-/** The calculator panel's engine: + − × ÷ and a trailing %, with the usual precedence. Returns null for anything it cannot evaluate. */
+/** The calculator panel's engine: + − × ÷ and %, with the usual precedence (200+10% is 220, 50% is 0.5). Returns null for anything it cannot evaluate. */
 internal object Calc {
     private class P(val s: String) {
         var i = 0
         fun peek() = if (i < s.length) s[i] else '\u0000'
         fun expr(): Double {
             var v = term()
-            while (true) when (peek()) { '+' -> { i++; v += term() }; '-', '−' -> { i++; v -= term() }; else -> return v }
+            while (true) when (peek()) {
+                '+' -> { i++; v += operand(v) }
+                '-', '−' -> { i++; v -= operand(v) }
+                else -> return v
+            }
+        }
+        /** After + or −, a bare "10%" means 10% of what is on the left (200+10% = 220); anywhere else % is just ÷100. */
+        fun operand(left: Double): Double {
+            val st = i; val t = term()
+            return if (Regex("[0-9.]+%+").matches(s.substring(st, i))) left * t else t
         }
         fun term(): Double {
             var v = unary()

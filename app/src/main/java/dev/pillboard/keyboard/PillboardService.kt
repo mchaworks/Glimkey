@@ -101,6 +101,8 @@ class PillboardService : InputMethodService() {
     private var builtKeyTint = 100
     private var builtBlurPref = false
     private var builtKeyDepth = 0
+    private var builtGlow = 6
+    private var builtGlowSize = 86
     private var builtBlurRad = 40
     private var pageKey: KeyView? = null
     // emoji panel: grid mode (tabs + grid) or search mode (letter keys type into [query], results in the top bar)
@@ -176,6 +178,8 @@ class PillboardService : InputMethodService() {
         builtKeyTint = Prefs.int(this, "key_tint", 100)
         builtBlurPref = Prefs.bool(this, "blur", false)
         builtKeyDepth = Prefs.int(this, "key_depth", 0)
+        builtGlow = Prefs.int(this, "glow_dark", 6)
+        builtGlowSize = Prefs.int(this, "glow_dark_size", 86)
         builtBlurRad = Prefs.int(this, "blur_radius", GlassDefaults.BLUR_RADIUS)
         shell = null
         lastBlurRadius = -1; maskDrawable = null; maskGlass = null; maskHost = null     // a new input view: everything is applied afresh
@@ -301,7 +305,7 @@ class PillboardService : InputMethodService() {
         KbMode.appNight = KbMode.forApp(this, info?.packageName)
         applyPadding()      // Settings > Layout > Bottom spacing
         val rebuild = KbMode.night(this) != builtNight || Prefs.dynamic(this) != builtDynamic || Prefs.seedColor(this) != builtSeed || BackEffect.pressGlow(this) != builtFx || KbTheme.current(this) != builtTheme || Prefs.int(this, CustomTheme.REV, 0) != builtCustomRev ||
-            KbMode.pref(this) != builtMode || Prefs.bool(this, "tritone", true) != builtTri || Prefs.accentStyle(this) != builtStyle || Prefs.int(this, "blur_tint", 62) != builtTint || Prefs.int(this, "key_alpha", 100) != builtKeyAlpha || Prefs.int(this, "key_tint", 100) != builtKeyTint || Prefs.bool(this, "blur", false) != builtBlurPref || Prefs.int(this, "key_depth", 0) != builtKeyDepth || Prefs.int(this, "blur_radius", GlassDefaults.BLUR_RADIUS) != builtBlurRad
+            KbMode.pref(this) != builtMode || Prefs.bool(this, "tritone", true) != builtTri || Prefs.accentStyle(this) != builtStyle || Prefs.int(this, "blur_tint", 62) != builtTint || Prefs.int(this, "key_alpha", 100) != builtKeyAlpha || Prefs.int(this, "key_tint", 100) != builtKeyTint || Prefs.bool(this, "blur", false) != builtBlurPref || Prefs.int(this, "key_depth", 0) != builtKeyDepth || Prefs.int(this, "glow_dark", 6) != builtGlow || Prefs.int(this, "glow_dark_size", 86) != builtGlowSize || Prefs.int(this, "blur_radius", GlassDefaults.BLUR_RADIUS) != builtBlurRad
         // The app restarted input on the SAME field (many apps do when the field is cleared or the send button changes):
         // nothing about the field changed, so keep the keyboard as it is. Rebuilding every key and re-applying the window
         // blur here made the keyboard flash and resize the app (the chat jumping up and down) each time.

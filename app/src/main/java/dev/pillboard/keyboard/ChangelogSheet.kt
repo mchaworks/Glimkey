@@ -42,6 +42,7 @@ internal class ChangelogSheet(
     private var maxShift = 0f
     private var settle: ValueAnimator? = null
     private var shown = false
+    private var shownTitle = ""
     private val slop = ViewConfiguration.get(a).scaledTouchSlop
     private val medium = ResourcesCompat.getFont(a, R.font.gsr_medium)
     private val bold = ResourcesCompat.getFont(a, R.font.gsr_bold)
@@ -91,6 +92,8 @@ internal class ChangelogSheet(
     /** Notes of one build: [build] in the bar, [title] and [notes] inside, a button to the commit history under them. */
     fun setContent(build: String, title: String, notes: List<String>) {
         badge.text = build
+        val keepY = if (title == shownTitle) scroll.scrollY else 0      // a rebuild of the same notes (a download started) keeps your place
+        shownTitle = title
         content.removeAllViews()
         content.addView(TextView(a).apply { text = title; textSize = 16f; setTextColor(ui.primary); bold?.let { typeface = it } })
         if (notes.isEmpty()) content.addView(TextView(a).apply { text = "No notes for this build."; textSize = 15f; setTextColor(ui.onSurfaceVar) },
@@ -101,6 +104,7 @@ internal class ChangelogSheet(
         content.addView(ui.button("See older changes on GitHub", false) { onMore() },
             LinearLayout.LayoutParams(-1, Metrics.BUTTON_H.dp).apply { topMargin = 24.dp })
         content.addView(ui.note("Every build's changes are in the commit history.", top = 10.dp).apply { setPadding(0, 10.dp, 0, 0) })
+        if (keepY > 0) scroll.post { scroll.scrollTo(0, keepY) }
     }
 
     /** Slides up to its resting bar the first time. */

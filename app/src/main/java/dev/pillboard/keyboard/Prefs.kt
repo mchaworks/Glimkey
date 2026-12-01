@@ -68,11 +68,16 @@ object Prefs {
     /** Back to default: drop the stored values of [keys] (Settings > any page > Reset this page). */
     fun remove(c: Context, keys: Collection<String>) { val e = sp(c).edit(); keys.forEach { e.remove(it) }; e.apply() }
 
+    /** Typing-stat counters: all-time and daily ("st_") and weekly ("stw_"). Never part of a backup. */
+    private fun isStatKey(k: String) = k.startsWith("st_") || k.startsWith("stw_")
+    /** Every stored key (used to prune old stat counters). */
+    fun keys(c: Context): Set<String> = sp(c).all.keys.toSet()
+
     /** Settings backup: every preference except the typing-stat counters, as JSON with the value type kept ("t"). */
     fun exportJson(c: Context): String {
         val out = org.json.JSONObject()
         for ((k, v) in sp(c).all) {
-            if (k.startsWith("st_")) continue
+            if (isStatKey(k)) continue
             val (t, value) = when (v) {
                 is Boolean -> "b" to v
                 is Int -> "i" to v
@@ -92,6 +97,7 @@ object Prefs {
         val e = sp(c).edit()
         var n = 0
         for (k in o.keys()) {
+            if (isStatKey(k)) continue      // old backups may still hold weekly counters: never restore them
             if (k == CustomTheme.REV) continue      // a counter of this install: a backed-up value could equal the one the keyboard already built
             val item = o.optJSONObject(k) ?: continue
             when (item.optString("t")) {

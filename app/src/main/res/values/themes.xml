@@ -70,6 +70,7 @@
     </style>
     <!-- Theme font overlays, applied on top of the keyboard theme (see KbTheme.fontOverlay) -->
     <style name="Overlay_Font_Serif"><item name="android:fontFamily">serif</item></style>
+    <style name="Overlay_Font_Pixel"><item name="android:fontFamily">sans-serif-black</item></style>
     <style name="Overlay_Font_Mono"><item name="android:fontFamily">monospace</item></style>
     <style name="Overlay_Font_Medium"><item name="android:fontFamily">sans-serif-medium</item></style>
     <style name="Overlay_Font_Condensed"><item name="android:fontFamily">sans-serif-condensed</item></style>

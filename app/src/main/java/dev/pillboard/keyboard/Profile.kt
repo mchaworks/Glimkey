@@ -9,7 +9,7 @@ import java.util.Calendar
  * and it is saved as the snippet ;usn, so typing ;usn and a space drops it into any text (Snippets, under Extras).
  */
 internal object Profile {
-    private const val NAME = "usn"
+    const val NAME = "usn"
     private const val DONE = "setup_done"
     const val SNIPPET = ";usn"
     const val MIN = 3
