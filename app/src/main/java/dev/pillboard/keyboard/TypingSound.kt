@@ -57,7 +57,7 @@ object TypingSound {
     }
 
     /** The sound folder actually used: [FOLLOW_THEME] resolves to the current theme's own pack. */
-    fun folderOf(c: Context): String { val s = styleOf(c); return if (s == FOLLOW_THEME) KbTheme.current(c).soundStyle else s }
+    fun folderOf(c: Context): String { val s = styleOf(c); return if (s == FOLLOW_THEME) KbTheme.current(c).let { if (it == KbTheme.CUSTOM) CustomTheme.load(c).soundFolder else it.soundStyle } else s }
 
     fun isLoaded() = pool != null
 

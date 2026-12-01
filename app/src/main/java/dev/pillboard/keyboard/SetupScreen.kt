@@ -36,7 +36,7 @@ import kotlin.math.min
 
 /**
  * First-run setup, a full-screen layer over the settings Home: Welcome, Username, Turn the keyboard on, All set.
- * A quiet aurora backdrop glides to a new layout on every step, each page's pieces spring in one after another, the username
+ * A flat backdrop of hairline rings glides to a new layout on every step (no glows), each page's pieces spring in one after another, the username
  * becomes keycaps that pop in as you type, and the last step ends in a Glimkey card with your @name on it.
  * See [Profile] for what the username does.
  */
@@ -155,6 +155,38 @@ internal class SetupScreen(
 
     /** Back from Android's keyboard settings: re-read what is enabled. */
     fun refresh() { if (step == Step.KEYBOARD) refreshKeyboard() }
+
+    // The keyboard picker is a system dialog: the activity never pauses, so onResume never fires after a pick.
+    // Watch the system setting itself, re-check when the window regains focus, and poll for a few seconds as a fallback.
+    private val imeObserver = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) { refresh() }
+    }
+    private var polls = 0
+    private val poll = object : Runnable {
+        override fun run() {
+            refresh()
+            if (step == Step.KEYBOARD && !kbActive && polls++ < 40) postDelayed(this, 400)
+        }
+    }
+
+    private fun watchPick() { polls = 0; removeCallbacks(poll); postDelayed(poll, 400) }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        act.contentResolver.registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD), false, imeObserver)
+        act.contentResolver.registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.ENABLED_INPUT_METHODS), false, imeObserver)
+    }
+
+    override fun onDetachedFromWindow() {
+        act.contentResolver.unregisterContentObserver(imeObserver)
+        removeCallbacks(poll)
+        super.onDetachedFromWindow()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus) refresh()
+    }
 
     // ---------- navigation ----------
 
@@ -564,9 +596,11 @@ internal class SetupScreen(
         val sub = txt("Two quick taps in Android settings. You can also do this later from Home.", 15f, ui.onSurfaceVar).apply { setLineSpacing(0f, 1.12f) }
         val (r1, s1) = stepRow(1, "Enable Glimkey", "Switch it on in the keyboard list", "Open") {
             act.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+            watchPick()
         }
         val (r2, s2) = stepRow(2, "Switch to Glimkey", "Pick it as your keyboard", "Pick") {
             (act.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+            watchPick()
         }
         setEnabledRow = s1; setActiveRow = s2; switchRow = r2
         val card = ui.box(listOf(r1, r2), inset = 60.dp)
@@ -580,7 +614,8 @@ internal class SetupScreen(
     private fun refreshKeyboard() {
         val imm = act.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         val enabled = imm.enabledInputMethodList.any { it.packageName == act.packageName }
-        val active = Settings.Secure.getString(act.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith(act.packageName) == true
+        val active = Settings.Secure.getString(act.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+            ?.substringBefore('/') == act.packageName
         setEnabledRow?.invoke(enabled || active)
         setActiveRow?.invoke(active)
         switchRow?.animate()?.alpha(if (enabled || active) 1f else 0.55f)?.setDuration(200)?.start()

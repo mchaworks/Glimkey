@@ -42,6 +42,7 @@ class SettingsActivity : Activity() {
         EXTRAS("Extras", "Snippets, calculator, weekly recap, extra letters", R.drawable.ic_set_extras),
         APPEARANCE("Appearance", "Theme, colors, glass, key size and shape, effects", R.drawable.ic_set_palette),
         LOOK_THEME("Theme & mode", "Keyboard theme, light / dark", R.drawable.ic_set_theme, parent = APPEARANCE),
+        LOOK_BUILDER("Build your own", "Look, colors, shape, save", R.drawable.ic_add, parent = LOOK_THEME),
         LOOK_COLOR("Colors", "Accent color, three-tone accent", R.drawable.ic_set_look, parent = APPEARANCE),
         LOOK_GLASS("Glass & blur", "Backdrop blur, tint, key opacity, refraction, lens", R.drawable.ic_set_glass, parent = APPEARANCE),
         LOOK_KEYS("Keys", "Height, shape, spacing, popup", R.drawable.ic_set_keys, parent = APPEARANCE),
@@ -54,8 +55,8 @@ class SettingsActivity : Activity() {
     }
 
     /** 0 = Home, 1 = a page, 2 = a sub-page; going deeper arrives from the right. */
-    private fun depth(p: Page) = when { p == Page.HOME -> 0; p.parent == null -> 1; else -> 2 }
-    private fun isPreviewPage(p: Page) = p.parent == Page.APPEARANCE || p == Page.LAYOUT
+    private fun depth(p: Page): Int = when { p == Page.HOME -> 0; p.parent == null -> 1; p.parent?.parent == null -> 2; else -> 3 }
+    private fun isPreviewPage(p: Page) = p.parent == Page.APPEARANCE || p == Page.LAYOUT || p == Page.LOOK_BUILDER
     private fun up() = go(page.parent ?: Page.HOME)
 
     /** Single source of truth: pages and search both render from this list. */
@@ -80,6 +81,7 @@ class SettingsActivity : Activity() {
     private lateinit var menuRoot: FrameLayout  // the window-sized stack: the top-right menu grows out of its button inside it
     private var menu: MenuMorph? = null
     private var splashReady = false
+    private var greetPending = false                  // the Home greeting still has to blur in (cold open, or right after the setup)
     private var setup: SetupScreen? = null          // first-run setup layer, null once it is done
     private lateinit var searchBar: View          // iOS 26: a glass capsule floating at the bottom of Home
     private lateinit var searchInput: EditText
@@ -180,7 +182,14 @@ class SettingsActivity : Activity() {
                 ui.toggle("Polish letters", "ą, ć, ę, ł, ń, ś, ź and ż when you hold their keys", "alts_pl", false)
             },
             Item(Page.LOOK_THEME, "Theme", "theme style paper terminal mechanical liquid glass skin look") {
-                ui.themePicker { refreshPreview(); renderBody() }
+                ui.themePicker(
+                    onEdit = { v -> go(Page.LOOK_BUILDER, v) }, onShare = { shareTheme(it) }, onUseSaved = { useSaved(it) },
+                    onDeleteSaved = { confirmDeleteSaved(it) },
+                ) { refreshPreview(); renderBody() }
+            },
+            Item(Page.LOOK_THEME, "Build your own keyboard", "custom theme builder create make own design skin share code import", group = "Custom") { pageLink(Page.LOOK_BUILDER) },
+            Item(Page.LOOK_THEME, "Import from code", "import paste code gkt theme friend share", group = "Custom") {
+                ui.action("Import from code", "Paste a theme code. It is added to your themes") { importTheme() }
             },
             // one mode for the keyboard AND this app: recreate so both wear it
             Item(Page.LOOK_THEME, "Mode", "dark light night theme mode system appearance") {
@@ -376,7 +385,219 @@ class SettingsActivity : Activity() {
             Item(Page.ABOUT, "License", "mit open source licence") { ui.info("License", "MIT") },
             Item(Page.ABOUT, "Font", "google sans rounded ofl typeface licence") { ui.info("Font", "Google Sans Rounded · OFL 1.1") },
             Item(Page.ABOUT, "Key sounds", "mechvibes ios sound packs credits audio") { ui.info("Key sounds", "Mechvibes packs · iOS-style") },
+        ) + builderItems
+    }
+
+    // ---- Build your own keyboard: four sub-pages (Look, Colors, Shape, Save) you swipe between ----
+    private val builderTabs = listOf("Look", "Colors", "Shape", "Save")
+    private var builderTab = 0
+    private val builderNotes = mapOf("Save" to "Saved themes sit with the others under Theme. Tap the small share button on one to send its code.")
+
+    private val builderItems: List<Item> by lazy {
+        listOf(
+            Item(Page.LOOK_BUILDER, "Start from", "template base copy preset paper terminal mechanical clay pixel lcd glass", group = "Look") {
+                ui.value("Start from", "Pick a theme") { pickBase() }
+            },
+            Item(Page.LOOK_BUILDER, "Skin", "material keycap look paper terminal mechanical clay pixel lcd flat", group = "Look") {
+                ui.value("Skin", CustomTheme.load(this).skin.shortLabel) { pickSkin() }
+            },
+            Item(Page.LOOK_BUILDER, "Font", "typeface serif mono pixel condensed rounded text", group = "Look") {
+                ui.value("Font", CustomTheme.load(this).font.label) { pickFont() }
+            },
+            Item(Page.LOOK_BUILDER, "Motion", "animation spring soft bouncy instant press feel", group = "Look") {
+                ui.segmentRow("Motion", CustomTheme.K_FEEL, "auto", KeyFeel.values().map { it.id to it.label }) { customChanged() }
+            },
+        ) + ColorSlot.values().map { slot ->
+            Item(Page.LOOK_BUILDER, slot.title, "color colour ${slot.sub.lowercase()}", group = "Colors", visible = { slot.usedBy(CustomTheme.load(this).skin) }) {
+                ui.colorRow(slot.title, slot.sub, CustomTheme.load(this).color(slot)) { pickColor(slot) }
+            }
+        } + listOf(
+            Item(Page.LOOK_BUILDER, "Key shape", "radius corner round square", group = "Shape") {
+                ui.slider("Key shape", 2, 20, CustomTheme.K_KEY_R, 7, listOf("Square" to 2, "Standard" to 7, "Round" to 18)) { customChanged() }
+            },
+            Item(Page.LOOK_BUILDER, "Key spacing", "gap margin tight", group = "Shape") {
+                ui.slider("Key spacing", 2, 6, CustomTheme.K_KEY_GAP, 4, listOf("Tight" to 2, "Standard" to 4, "Roomy" to 5)) { customChanged() }
+            },
+            Item(Page.LOOK_BUILDER, "Shell corners", "case container radius round square", group = "Shape") {
+                ui.slider("Shell corners", 0, 36, CustomTheme.K_SHELL_R, 14, listOf("Square" to 0, "Standard" to 14, "Round" to 30)) { customChanged() }
+            },
+            Item(Page.LOOK_BUILDER, "Word bar corners", "strip suggestions radius", group = "Shape") {
+                ui.slider("Word bar corners", 0, 28, CustomTheme.K_STRIP_R, 6, listOf("Square" to 0, "Standard" to 6, "Round" to 20)) { customChanged() }
+            },
+            Item(Page.LOOK_BUILDER, "Popup corners", "preview bubble menu radius", group = "Shape") {
+                ui.slider("Popup corners", 0, 28, CustomTheme.K_POPUP_R, 8, listOf("Square" to 0, "Standard" to 8, "Round" to 20)) { customChanged() }
+            },
+            Item(Page.LOOK_BUILDER, "Use this theme", "custom active apply select use", group = "Save") {
+                if (KbTheme.current(this) == KbTheme.CUSTOM) ui.info("Keyboard theme", "Custom · in use")
+                else ui.action("Use this theme", "Make Custom the theme of your keyboard") { useCustom(); renderBody(animate = true) }
+            },
+            Item(Page.LOOK_BUILDER, "Name", "name title label", group = "Save") {
+                ui.value("Name", CustomTheme.load(this).name) { editCustomName() }
+            },
+            Item(Page.LOOK_BUILDER, "Save theme", "save keep library store", group = "Save") {
+                ui.action("Save theme", "Keep a copy under Theme, ready to share") { saveTheme() }
+            },
+            Item(Page.LOOK_BUILDER, "Reset theme", "reset default starter", group = "Save") {
+                ui.action("Reset theme", "Back to the starter look. Saved themes stay", destructive = true) { confirmResetPage() }
+            },
         )
+    }
+
+    /** The builder body: a tab strip over pages that slide left and right; the keyboard preview stays pinned above. */
+    private fun builderPager() {
+        fun pageOf(group: String): View = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val rows = items.filter { it.page == Page.LOOK_BUILDER && it.group == group && it.visible() }
+            addView(ui.box(rows.map { it.make() }), ui.lp())
+            builderNotes[group]?.let { addView(ui.note(it)) }
+        }
+        val pager = SnapPager(this, builderTabs.map { pageOf(it) })
+        val (strip, glide) = ui.tabs(builderTabs, builderTab) { i -> builderTab = i; pager.goTo(i) }
+        pager.onPage = { i -> builderTab = i; glide(i) }
+        pager.jumpTo(builderTab)
+        body.addView(strip, ui.lp(bottom = 12.dp))
+        body.addView(pager, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun saveTheme() {
+        val t = CustomTheme.load(this)
+        CustomTheme.addSaved(this, t)
+        toast("Saved \u201C${t.name}\u201D")
+    }
+
+    private fun shareTheme(t: CustomTheme) {
+        ui.tint(ui.dialog(t.name).setItems(arrayOf("Copy code", "Share\u2026")) { _, i ->
+            if (i == 0) { copyText(t.shareText()); toast("Theme code copied") }
+            else startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
+                .setType("text/plain").putExtra(Intent.EXTRA_TEXT, t.shareText()), "Share theme"))
+        }.setNegativeButton("Cancel", null).show())
+    }
+
+    /** Tapping a saved theme makes it the Custom theme; asks first when that would drop changes that were never saved. */
+    private fun useSaved(t: CustomTheme) {
+        val work = CustomTheme.load(this)
+        val replace = { t.save(this); useCustom(); renderBody(animate = true) }
+        if (!Prefs.has(this, CustomTheme.K_SKIN) || CustomTheme.saved(this).any { it.toCode() == work.toCode() }) replace()
+        else {
+            val d = ui.dialog("Replace your Custom theme?")
+                .setMessage("It has changes you haven't saved. Save it first from Build your own to keep it.")
+                .setPositiveButton("Replace") { _, _ -> replace() }.setNegativeButton("Cancel", null).create()
+            d.setOnShowListener { ui.tint(d, destructive = true) }
+            d.show()
+        }
+    }
+
+    private fun confirmDeleteSaved(t: CustomTheme) {
+        val d = ui.dialog("Delete \u201C${t.name}\u201D?")
+            .setMessage("It is removed from your themes. A code you shared still works.")
+            .setPositiveButton("Delete") { _, _ -> CustomTheme.deleteSaved(this, t); renderBody(animate = true) }
+            .setNegativeButton("Cancel", null).create()
+        d.setOnShowListener { ui.tint(d, destructive = true) }
+        d.show()
+    }
+
+    private fun toast(t: String) = android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_SHORT).show()
+    private fun copyText(t: String) {
+        (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+            .setPrimaryClip(android.content.ClipData.newPlainText("Glimkey theme", t))
+    }
+
+    private fun useCustom() {
+        Prefs.setStr(this, KbTheme.PREF, KbTheme.CUSTOM.id); CustomTheme.bump(this); refreshPreview()
+    }
+
+    /** A builder option changed (its own sliders write the preference): rebuild the keyboard and the preview. */
+    private fun customChanged() { CustomTheme.bump(this); refreshPreview() }
+
+    private fun editCustomName() {
+        val input = EditText(this).apply {
+            setText(CustomTheme.load(this@SettingsActivity).name); setSingleLine(); setSelectAllOnFocus(true)
+            setTextColor(ui.onSurface); setHintTextColor(ui.onSurfaceVar); textSize = 17f
+            setPadding(16.dp, 12.dp, 16.dp, 12.dp)
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 16.dp.toFloat(); setColor(ui.inputBg) }
+            filters = arrayOf(android.text.InputFilter.LengthFilter(24))
+        }
+        val wrap = FrameLayout(this).apply { setPadding(20.dp, 8.dp, 20.dp, 0); addView(input, FrameLayout.LayoutParams(-1, -2)) }
+        ui.tint(ui.dialog("Name").setView(wrap)
+            .setPositiveButton("Save") { _, _ ->
+                Prefs.setStr(this, CustomTheme.K_NAME, input.text.toString().trim().ifEmpty { "My keyboard" }); customChanged(); renderBody(animate = true)
+            }
+            .setNegativeButton("Cancel", null).show())
+    }
+
+    private fun pickSkin() {
+        val skins = KeySkin.values()
+        ui.tint(ui.dialog("Skin")
+            .setSingleChoiceItems(skins.map { it.label }.toTypedArray(), skins.indexOf(CustomTheme.load(this).skin)) { d, i ->
+                Prefs.setStr(this, CustomTheme.K_SKIN, skins[i].name.lowercase()); d.dismiss(); customChanged(); renderBody(animate = true)
+            }.setNegativeButton("Cancel", null).show())
+    }
+
+    private fun pickFont() {
+        val fonts = CustomFont.values()
+        ui.tint(ui.dialog("Font")
+            .setSingleChoiceItems(fonts.map { it.label }.toTypedArray(), fonts.indexOf(CustomTheme.load(this).font)) { d, i ->
+                Prefs.setStr(this, CustomTheme.K_FONT, fonts[i].id); d.dismiss(); customChanged(); renderBody(animate = true)
+            }.setNegativeButton("Cancel", null).show())
+    }
+
+    private fun pickColor(slot: ColorSlot) {
+        ui.colorDialog(slot.title, CustomTheme.load(this).color(slot), slot.alpha, onClose = { if (page == Page.LOOK_BUILDER) renderBody(animate = true) }) { c ->
+            Prefs.setInt(this, slot.key, c); customChanged()
+        }
+    }
+
+    private fun pickBase() {
+        val ths = KbTheme.values().filter { it != KbTheme.CUSTOM }
+        ui.tint(ui.dialog("Start from")
+            .setItems(ths.map { it.label }.toTypedArray()) { _, i ->
+                val apply = {
+                    CustomTheme.fromTheme(this, ths[i]).save(this); useCustom(); renderBody(animate = true)
+                }
+                if (!Prefs.has(this, CustomTheme.K_SKIN)) apply()
+                else {
+                    val d = ui.dialog("Replace your theme?")
+                        .setMessage("Your custom theme becomes a copy of ${ths[i].label}. Copy its code first if you want to keep it.")
+                        .setPositiveButton("Replace") { _, _ -> apply() }
+                        .setNegativeButton("Cancel", null).create()
+                    d.setOnShowListener { ui.tint(d, destructive = true) }
+                    d.show()
+                }
+            }.setNegativeButton("Cancel", null).show())
+    }
+
+    private fun importTheme() {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val clip = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+        val input = EditText(this).apply {
+            hint = "Paste a GKT1-… code"; setText(clip?.let { CustomTheme.extract(it) } ?: "")
+            minLines = 3; gravity = Gravity.TOP or Gravity.START
+            setTextColor(ui.onSurface); setHintTextColor(ui.onSurfaceVar); textSize = 15f
+            setPadding(16.dp, 12.dp, 16.dp, 12.dp)
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 16.dp.toFloat(); setColor(ui.inputBg) }
+        }
+        val wrap = FrameLayout(this).apply { setPadding(20.dp, 8.dp, 20.dp, 0); addView(input, FrameLayout.LayoutParams(-1, -2)) }
+        val d = ui.dialog("Import theme").setView(wrap)
+            .setPositiveButton("Preview", null).setNegativeButton("Cancel", null).show()
+        ui.tint(d)
+        d.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val spec = CustomTheme.extract(input.text.toString())?.let { CustomTheme.decode(it) }
+            if (spec == null) input.error = "Not a valid Glimkey theme code" else { d.dismiss(); confirmImport(spec) }
+        }
+    }
+
+    private fun confirmImport(spec: CustomTheme) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(24.dp, 8.dp, 24.dp, 0)
+            addView(ThemeSwatch(context, KbTheme.CUSTOM, spec), LinearLayout.LayoutParams(-1, 96.dp))
+            addView(TextView(context).apply { text = "${spec.name} · ${spec.skin.shortLabel}"; textSize = 15f; setTextColor(ui.onSurface) },
+                LinearLayout.LayoutParams(-2, -2).apply { topMargin = 10.dp })
+            addView(TextView(context).apply { text = "It is added to your themes. Tap it there to use it."; textSize = 13f; setTextColor(ui.onSurfaceVar) },
+                LinearLayout.LayoutParams(-2, -2).apply { topMargin = 4.dp })
+        }
+        ui.tint(ui.dialog("Add this theme?").setView(box)
+            .setPositiveButton("Add theme") { _, _ -> CustomTheme.addSaved(this, spec); renderBody(animate = true) }
+            .setNegativeButton("Cancel", null).show())
     }
 
     private fun frostedPreviewOn() = Build.VERSION.SDK_INT >= 31 && Prefs.bool(this, "preview_blur", true)
@@ -599,16 +820,24 @@ class SettingsActivity : Activity() {
                 c.connectTimeout = 8000; c.readTimeout = 8000
                 c.setRequestProperty("Accept", "application/vnd.github+json")
                 val j = org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-                // the release is the rolling "v1"; the build number is in the APK name (Glimkey-v1-build-N.apk). Old "build-N" tags still work.
-                n = j.optString("tag_name").removePrefix("build-").toIntOrNull() ?: 0
+                // The build number can sit in three places, depending on how the release was made: the APK name
+                // (Glimkey-v1.2.3-build-N.apk), the release text ("... (build N, abc1234)"), or an old "build-N" tag.
+                // Version names with dots (v1.2.3) are never read as the build number.
+                val body = j.optString("body")
                 url = j.optString("html_url", "$REPO/releases")
                 val assets = j.optJSONArray("assets")
-                if (assets != null && assets.length() > 0) {
-                    val a0 = assets.getJSONObject(0)
-                    url = a0.optString("browser_download_url", url); apk = true
-                    Regex("build-(\\d+)").find(a0.optString("name"))?.groupValues?.get(1)?.toIntOrNull()?.let { n = it }
+                var apkName = ""
+                if (assets != null) for (i in 0 until assets.length()) {
+                    val a = assets.getJSONObject(i)
+                    if (a.optString("name").endsWith(".apk", ignoreCase = true)) {
+                        url = a.optString("browser_download_url", url); apk = true; apkName = a.optString("name"); break
+                    }
                 }
-                notes = j.optString("body"); date = j.optString("published_at").take(10)
+                n = Regex("build-(\\d+)").find(apkName)?.groupValues?.get(1)?.toIntOrNull()
+                    ?: Regex("\\(build (\\d+)").find(body)?.groupValues?.get(1)?.toIntOrNull()
+                    ?: j.optString("tag_name").removePrefix("build-").toIntOrNull()
+                    ?: 0
+                notes = body; date = j.optString("published_at").take(10)
                 res = if (n > mine) Upd.AVAILABLE else Upd.UP_TO_DATE
             } catch (_: Exception) { res = Upd.ERROR }
             runOnUiThread {
@@ -634,6 +863,7 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val bootAt = SystemClock.uptimeMillis()
         val cold = savedInstanceState == null          // a recreate (accent / mode change) must not hold the screen
+        greetPending = cold
         val splash = installSplashScreen()             // sets the post-splash theme: our own setTheme below comes after it
         splash.setKeepOnScreenCondition { val t = SystemClock.uptimeMillis() - bootAt; cold && t < Opening.MAX_MS && !(splashReady && t >= Opening.MIN_MS) }
         splash.setOnExitAnimationListener { p ->
@@ -920,8 +1150,14 @@ class SettingsActivity : Activity() {
                     addView(ui.heroTile(R.drawable.ic_set_typing), LinearLayout.LayoutParams(Metrics.HERO.dp, Metrics.HERO.dp).apply { marginEnd = 14.dp })
                     addView(LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
-                        addView(TextView(context).apply {
-                            text = if (Profile.name(this@SettingsActivity).isEmpty()) "Glimkey Keyboard" else Profile.greeting(this@SettingsActivity)
+                        addView(BlurTextView(context).apply {
+                            val named = Profile.name(this@SettingsActivity).isNotEmpty()
+                            val hi = if (named) Profile.greeting(this@SettingsActivity) else "Glimkey Keyboard"
+                            if (named && greetPending && setup == null && animationsOn(context)) {
+                                greetPending = false
+                                text = "Glimkey Keyboard"
+                                postDelayed({ if (isAttachedToWindow) setTextBlur(hi) else text = hi }, 650L)
+                            } else text = hi
                             textSize = 18f; setTextColor(ui.onSurface); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
                             ResourcesCompat.getFont(context, R.font.gsr_medium)?.let { typeface = it }
                         })
@@ -998,6 +1234,7 @@ class SettingsActivity : Activity() {
             page == Page.HOME && query.isNotBlank() -> searchResults()
             page == Page.HOME -> home()
             page == Page.APPEARANCE -> appearanceHub()
+            page == Page.LOOK_BUILDER -> builderPager()
             page == Page.UPDATE -> updatePage()
             page == Page.ABOUT -> {
                 body.addView(ui.section("Project"))
@@ -1043,7 +1280,8 @@ class SettingsActivity : Activity() {
         val subs = listOf(Page.LOOK_THEME, Page.LOOK_COLOR, Page.LOOK_GLASS, Page.LOOK_KEYS, Page.LOOK_FX)
             .filter { glass || (it != Page.LOOK_COLOR && it != Page.LOOK_GLASS) }
         body.addView(ui.box(subs.map { p -> pageLink(p) }, inset = ui.tileInset), ui.lp())
-        if (!glass) body.addView(ui.note("Colors and Glass & blur are for the Liquid Glass theme. Other themes bring their own palette.", top = 10.dp))
+        if (!glass) body.addView(ui.note(if (KbTheme.current(this) == KbTheme.CUSTOM) "Colors and Glass & blur are for the Liquid Glass theme. Your custom colors live under Theme & mode › Build your own."
+            else "Colors and Glass & blur are for the Liquid Glass theme. Other themes bring their own palette.", top = 10.dp))
     }
 
     private fun home() {
@@ -1213,7 +1451,8 @@ class SettingsActivity : Activity() {
     private fun finishSetup() {
         val s = setup ?: return
         setup = null
-        renderPage()                                   // the Home header now greets by name
+        greetPending = true
+        renderPage()                                   // the Home header now greets by name, blurring in from the brand
         val home = page == Page.HOME
         val parts = mutableListOf<View>()
         parts += if (home) navMore else navBack
@@ -1271,6 +1510,7 @@ class SettingsActivity : Activity() {
             Page.FEEDBACK to listOf("haptic", "haptic_strength", "haptic_style", "haptic_engine", "haptic_keytype", "haptic_adaptive", "haptic_release",
                 "haptic_slide", "sound", "sound_style", "sound_vol"),
             Page.LOOK_THEME to listOf(KbTheme.PREF, "mode"),
+            Page.LOOK_BUILDER to CustomTheme.KEYS,
             Page.LOOK_COLOR to listOf("preset", "accent_v2", "dynamic", "hue", "accent_style", "tritone"),
             Page.LOOK_GLASS to listOf("blur", "blur_tint", "blur_radius", "key_alpha", "key_tint", "key_depth", "refract", "lens", "preview_blur", "preview_blur_amt", "preview_blur_tint"),
             Page.LOOK_KEYS to listOf("keypreview", "key_h", "key_h_land") + KbTheme.values().flatMap { listOf(it.keyRKey, it.keyGapKey) },
@@ -1309,10 +1549,12 @@ class SettingsActivity : Activity() {
         val holder = previewHolder ?: return
         // keycap shape morph: the keys that are rebuilt flow from the size the old ones had on screen (a running morph carries over)
         val before = ArrayList<KeyView>().also { collectKeys(holder, it) }.map { it.visualW to it.visualH }
-        val t = KbTokens(this)
+        // while building, the preview shows the custom theme even if another one is in use
+        val th = if (page == Page.LOOK_BUILDER) KbTheme.CUSTOM else KbTheme.current(this)
+        val t = KbTokens(this, th)
         val scale = 0.6f
         val h = (Prefs.int(this, "key_h", 50).dp * scale).toInt()
-        val g = (Prefs.keyGap(this).dp * scale).toInt()
+        val g = (Prefs.keyGap(this, th).dp * scale).toInt()
         holder.removeAllViews()
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

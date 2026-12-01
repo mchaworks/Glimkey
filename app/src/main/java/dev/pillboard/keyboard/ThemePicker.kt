@@ -7,8 +7,8 @@ import android.graphics.RectF
 import android.view.View
 
 /** A miniature keyboard drawn with the real tokens, shell and keycap skin of [theme]: what you see is what you get. */
-internal class ThemeSwatch(ctx: Context, private val theme: KbTheme) : View(ctx) {
-    private val t = KbTokens(ctx, theme)
+internal class ThemeSwatch(ctx: Context, private val theme: KbTheme, private val spec: CustomTheme? = null) : View(ctx) {
+    private val t = KbTokens(ctx, theme, spec)
     private val shell = GlassSurfaceDrawable(t, 10.dp.toFloat().coerceAtMost(t.containerRadius), t.background, GlassSurfaceDrawable.Style.SHELL, false)
     private val body = KeyBodyDrawable()
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = t.typeface }
@@ -22,7 +22,7 @@ internal class ThemeSwatch(ctx: Context, private val theme: KbTheme) : View(ctx)
         val cols = 7
         val kw = (width - pad * 2 - gap * (cols - 1)) / cols
         val kh = (height - pad * 2 - gap * (rows.size - 1)) / rows.size
-        val r = (Prefs.keyRadius(context, theme).dp.toFloat() * 0.6f).coerceAtMost(kh / 2.2f)
+        val r = ((spec?.keyR ?: Prefs.keyRadius(context, theme)).dp.toFloat() * 0.6f).coerceAtMost(kh / 2.2f)
         val radii = FloatArray(8) { r }
         txt.textSize = kh * 0.46f
         rows.forEachIndexed { ri, row ->

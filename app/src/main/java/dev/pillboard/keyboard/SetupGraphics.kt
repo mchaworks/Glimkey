@@ -29,47 +29,36 @@ import kotlin.math.sin
 
 /** The moving graphics of the first-run setup: quiet, non-interactive, one idea each. Every one of them stops its clock when it leaves the screen and stays still when system animations are off. */
 
-/** Aurora of three soft colour blobs that drift slowly on their own and glide to a new corner on every step. Nothing else. */
+/** Flat backdrop with three hairline rings. No fills, no gradients: they glide to a new spot on every step and breathe very slowly. */
 internal class SetupBackdrop(
     ctx: Context,
     private val c1: Int, private val c2: Int, private val c3: Int,
     private val bg: Int, private val night: Boolean,
 ) : View(ctx) {
 
+    // per step, per ring: x, y (fraction of the view), radius (fraction of the width)
     private val anchors = arrayOf(
-        floatArrayOf(0.15f, 0.12f, 0.90f, 0.32f, 0.40f, 0.95f),
-        floatArrayOf(0.88f, 0.08f, 0.10f, 0.48f, 0.72f, 0.98f),
-        floatArrayOf(0.45f, 0.04f, 0.95f, 0.62f, 0.05f, 0.88f),
-        floatArrayOf(0.50f, 0.38f, 0.10f, 0.12f, 0.90f, 0.82f),
+        floatArrayOf(0.15f, 0.10f, 0.55f, 0.95f, 0.45f, 0.70f, 0.40f, 0.95f, 0.30f),
+        floatArrayOf(0.90f, 0.12f, 0.45f, 0.05f, 0.55f, 0.80f, 0.60f, 0.95f, 0.35f),
+        floatArrayOf(0.50f, 0.02f, 0.60f, 0.00f, 0.80f, 0.45f, 1.00f, 0.90f, 0.40f),
+        floatArrayOf(0.50f, 0.40f, 0.35f, 0.10f, 0.15f, 0.50f, 0.90f, 0.85f, 0.55f),
     )
-    private val colors = intArrayOf(c1, c2, c3)
-    private val shaders = arrayOfNulls<RadialGradient>(3)
-    private val radii = FloatArray(3)
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val alphas = intArrayOf(if (night) 0x26 else 0x1E, if (night) 0x1A else 0x14, if (night) 0x12 else 0x0E)
     private var pos = 0f
     private var phase = 0f
     private var move: ValueAnimator? = null
     private val clock = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 48000; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
+        duration = 40000; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
         addUpdateListener { phase = it.animatedValue as Float; invalidate() }
     }
 
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-        val m = max(w, h).toFloat()
-        val rs = floatArrayOf(0.62f, 0.54f, 0.50f)
-        val a = if (night) 0x52 else 0x38
-        for (i in 0 until 3) {
-            radii[i] = rs[i] * m
-            shaders[i] = RadialGradient(0f, 0f, radii[i], intArrayOf(ColorUtils.setAlphaComponent(colors[i], a), ColorUtils.setAlphaComponent(colors[i], 0)), null, Shader.TileMode.CLAMP)
-        }
-    }
-
-    /** Glide the blobs to the layout of [step] (0..3). */
+    /** Glide the rings to the layout of [step] (0..3). */
     fun moveTo(step: Int) {
         move?.cancel()
         if (!animationsOn(context)) { pos = step.toFloat(); invalidate(); return }
         move = ValueAnimator.ofFloat(pos, step.toFloat()).apply {
-            duration = 1300; interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
+            duration = 1100; interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
             addUpdateListener { pos = it.animatedValue as Float; invalidate() }
             start()
         }
@@ -81,38 +70,36 @@ internal class SetupBackdrop(
     override fun onDraw(c: Canvas) {
         c.drawColor(bg)
         val w = width.toFloat(); val h = height.toFloat()
+        val d = resources.displayMetrics.density
         val i0 = floor(pos).toInt().coerceIn(0, anchors.size - 1)
         val i1 = min(i0 + 1, anchors.size - 1)
         val f = (pos - i0).coerceIn(0f, 1f)
         val tau = (2.0 * PI).toFloat()
+        paint.strokeWidth = 1f * d
         for (b in 0 until 3) {
-            val ax = anchors[i0][b * 2] + (anchors[i1][b * 2] - anchors[i0][b * 2]) * f
-            val ay = anchors[i0][b * 2 + 1] + (anchors[i1][b * 2 + 1] - anchors[i0][b * 2 + 1]) * f
-            val x = (ax + sin(tau * phase * (b + 1) + b * 2.1f) * 0.035f) * w
-            val y = (ay + cos(tau * phase * (b + 1) + b * 1.3f) * 0.03f) * h
-            paint.shader = shaders[b]
-            c.save(); c.translate(x, y); c.drawCircle(0f, 0f, radii[b], paint); c.restore()
+            val k = b * 3
+            val ax = anchors[i0][k] + (anchors[i1][k] - anchors[i0][k]) * f
+            val ay = anchors[i0][k + 1] + (anchors[i1][k + 1] - anchors[i0][k + 1]) * f
+            val ar = anchors[i0][k + 2] + (anchors[i1][k + 2] - anchors[i0][k + 2]) * f
+            val x = (ax + sin(tau * phase * (b + 1) + b * 2.1f) * 0.02f) * w
+            val y = (ay + cos(tau * phase * (b + 1) + b * 1.3f) * 0.015f) * h
+            val r = (ar + sin(tau * phase * 2f + b * 1.7f) * 0.012f) * w
+            paint.color = ColorUtils.setAlphaComponent(c1, alphas[b])
+            c.drawCircle(x, y, r, paint)
         }
-        paint.shader = null
     }
 }
 
-/** Welcome hero: two hairline rings, a planet on each, one slow pulse and a soft glow behind the logo. */
+/** Welcome hero: two hairline rings and a dot on each, orbiting in opposite directions. Nothing else. */
 internal class OrbitView(
     ctx: Context,
     private val c1: Int, private val c2: Int, private val ring: Int,
 ) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private var phase = 0f
-    private var glow: RadialGradient? = null
     private val clock = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 18000; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
         addUpdateListener { phase = it.animatedValue as Float; invalidate() }
-    }
-
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-        val s = min(w, h).toFloat()
-        glow = RadialGradient(0f, 0f, s * 0.34f, intArrayOf(ColorUtils.setAlphaComponent(c1, 0x44), ColorUtils.setAlphaComponent(c1, 0)), null, Shader.TileMode.CLAMP)
     }
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); if (animationsOn(context)) clock.start() else { phase = 0.1f } }
@@ -123,13 +110,8 @@ internal class OrbitView(
         val s = min(width, height).toFloat()
         val tau = (2.0 * PI).toFloat()
         c.save(); c.translate(width / 2f, height / 2f)
-        p.style = Paint.Style.FILL; p.shader = glow; c.drawCircle(0f, 0f, s * 0.34f, p); p.shader = null
-        // one slow pulse
-        val t = (phase * 3f) % 1f
-        p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f * d
-        p.color = ColorUtils.setAlphaComponent(c1, ((1f - t) * 0.22f * 255).toInt())
-        c.drawCircle(0f, 0f, s * (0.16f + 0.30f * t), p)
         // rings
+        p.style = Paint.Style.STROKE
         val rr = floatArrayOf(0.31f, 0.45f)
         p.strokeWidth = 1f * d; p.color = ring
         for (r in rr) c.drawCircle(0f, 0f, s * r, p)
@@ -149,7 +131,7 @@ internal class OrbitView(
 
 /**
  * The Glimkey card, shown once the username is set: a quiet glass card with the brand, the @name, and a hairline
- * check that draws itself. One soft sheen sweeps across it a single time. Not interactive.
+ * check that draws itself. Flat: no washes, no sheen. Not interactive.
  */
 internal class GlimkeyCardView(
     ctx: Context,
@@ -163,15 +145,9 @@ internal class GlimkeyCardView(
     private val box = RectF()
     private val logo = ContextCompat.getDrawable(ctx, R.drawable.ic_brand)?.mutate()
     private val tick = Path(); private val seg = Path(); private val pm = PathMeasure()
-    private var washA: RadialGradient? = null
-    private var washB: RadialGradient? = null
-    private var sheenShader: LinearGradient? = null
-    private var sheenW = 0f
     private var nameSize = 0f
     private var prog = 0f
-    private var sheen = -1f
     private var checkAnim: ValueAnimator? = null
-    private var sheenAnim: ValueAnimator? = null
 
     init {
         face?.let { p.typeface = it }
@@ -185,11 +161,6 @@ internal class GlimkeyCardView(
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         val d = resources.displayMetrics.density
-        washA = RadialGradient(w * 0.92f, 0f, w * 0.8f, intArrayOf(ColorUtils.setAlphaComponent(accent, if (night) 0x3A else 0x2C), ColorUtils.setAlphaComponent(accent, 0)), null, Shader.TileMode.CLAMP)
-        washB = RadialGradient(w * 0.05f, h.toFloat(), w * 0.6f, intArrayOf(ColorUtils.setAlphaComponent(accent2, if (night) 0x26 else 0x1C), ColorUtils.setAlphaComponent(accent2, 0)), null, Shader.TileMode.CLAMP)
-        sheenW = w * 0.45f
-        val hi = ColorUtils.setAlphaComponent(Color.WHITE, if (night) 0x2A else 0x8C)
-        sheenShader = LinearGradient(0f, 0f, sheenW, 0f, intArrayOf(ColorUtils.setAlphaComponent(Color.WHITE, 0), hi, ColorUtils.setAlphaComponent(Color.WHITE, 0)), null, Shader.TileMode.CLAMP)
         // fit "@name" on one line
         val pad = 20f * d
         p.textSize = 30f * d
@@ -201,25 +172,19 @@ internal class GlimkeyCardView(
         tick.moveTo(-r * 0.42f, r * 0.02f); tick.lineTo(-r * 0.08f, r * 0.36f); tick.lineTo(r * 0.46f, -r * 0.30f)
     }
 
-    /** Draw the check, then let the sheen cross once. */
+    /** Draw the check. */
     fun play() {
-        checkAnim?.cancel(); sheenAnim?.cancel()
-        if (!animationsOn(context)) { prog = 1f; sheen = -1f; invalidate(); return }
-        prog = 0f; sheen = -1f
+        checkAnim?.cancel()
+        if (!animationsOn(context)) { prog = 1f; invalidate(); return }
+        prog = 0f
         checkAnim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 750; startDelay = 250; interpolator = PathInterpolator(0.3f, 0f, 0.1f, 1f)
             addUpdateListener { prog = it.animatedValue as Float; invalidate() }
             start()
         }
-        sheenAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1500; startDelay = 700; interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
-            addUpdateListener { sheen = it.animatedValue as Float; invalidate() }
-            addListener(object : android.animation.AnimatorListenerAdapter() { override fun onAnimationEnd(a: android.animation.Animator) { sheen = -1f; invalidate() } })
-            start()
-        }
     }
 
-    override fun onDetachedFromWindow() { checkAnim?.cancel(); sheenAnim?.cancel(); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { checkAnim?.cancel(); super.onDetachedFromWindow() }
 
     override fun onDraw(c: Canvas) {
         val d = resources.displayMetrics.density
@@ -230,9 +195,6 @@ internal class GlimkeyCardView(
         box.set(0f, 0f, w, h)
         p.style = Paint.Style.FILL; p.shader = null; p.color = surface
         c.drawRoundRect(box, rad, rad, p)
-        p.shader = washA; c.drawRoundRect(box, rad, rad, p)
-        p.shader = washB; c.drawRoundRect(box, rad, rad, p)
-        p.shader = null
         box.set(0.5f * d, 0.5f * d, w - 0.5f * d, h - 0.5f * d)
         p.style = Paint.Style.STROKE; p.strokeWidth = 1f * d; p.color = edge
         c.drawRoundRect(box, rad, rad, p)
@@ -272,21 +234,10 @@ internal class GlimkeyCardView(
         p.textSize = 10f * d; p.letterSpacing = 0.14f; p.color = inkSoft
         c.drawText("USERNAME", pad, h - pad - nameSize - 4f * d, p)
         p.letterSpacing = 0f
-
-        // one sheen
-        if (sheen >= 0f && sheenShader != null) {
-            c.save()
-            c.rotate(16f, w / 2f, h / 2f)
-            c.translate(-sheenW + (w + sheenW * 2f) * sheen, 0f)
-            p.shader = sheenShader
-            c.drawRect(0f, -h * 0.5f, sheenW, h * 1.5f, p)
-            p.shader = null
-            c.restore()
-        }
     }
 }
 
-/** A small keyboard with a light that keeps sweeping across the keys. */
+/** A small keyboard: a wave of keys lifting from left to right, on repeat. */
 internal class MiniKeys(
     ctx: Context,
     private val accent: Int, private val keyBg: Int, private val edge: Int, private val night: Boolean,
@@ -321,8 +272,6 @@ internal class MiniKeys(
         val d = resources.displayMetrics.density
         val w = width.toFloat(); val h = height.toFloat()
         r.set(0f, 0f, w, h)
-        p.style = Paint.Style.FILL; p.color = ColorUtils.setAlphaComponent(accent, if (night) 0x22 else 0x14)
-        c.drawRoundRect(r, 28f * d, 28f * d, p)
         p.style = Paint.Style.STROKE; p.strokeWidth = 1f * d; p.color = edge
         c.drawRoundRect(r, 28f * d, 28f * d, p)
         val padX = 14f * d; val padY = 14f * d; val gap = 6f * d

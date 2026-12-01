@@ -88,6 +88,7 @@ class PillboardService : InputMethodService() {
     private lateinit var themed: Context
     private lateinit var tokens: KbTokens
     private var builtTheme = KbTheme.GLASS
+    private var builtCustomRev = 0       // revision of the custom theme the keys were built from
     private var builtDynamic = true
     private var builtSeed = 0
     private var builtFx = true
@@ -181,7 +182,9 @@ class PillboardService : InputMethodService() {
         blurAnim?.cancel(); blurK = 1f; fillK = 0f
         builtTheme = KbTheme.current(this)
         val tw = KbMode.themed(this, builtDynamic)      // the Material theme, in the light / dark mode chosen in Settings
-        if (builtTheme.fontOverlay != 0) tw.theme.applyStyle(builtTheme.fontOverlay, true)
+        builtCustomRev = Prefs.int(this, CustomTheme.REV, 0)
+        val fontOv = if (builtTheme == KbTheme.CUSTOM) CustomTheme.load(this).font.overlay else builtTheme.fontOverlay
+        if (fontOv != 0) tw.theme.applyStyle(fontOv, true)
         themed = tw
         tokens = KbTokens(themed, builtTheme)
         preview = KeyPreview(themed, tokens)
@@ -297,7 +300,7 @@ class PillboardService : InputMethodService() {
         super.onStartInputView(info, restarting)
         KbMode.appNight = KbMode.forApp(this, info?.packageName)
         applyPadding()      // Settings > Layout > Bottom spacing
-        val rebuild = KbMode.night(this) != builtNight || Prefs.dynamic(this) != builtDynamic || Prefs.seedColor(this) != builtSeed || BackEffect.pressGlow(this) != builtFx || KbTheme.current(this) != builtTheme ||
+        val rebuild = KbMode.night(this) != builtNight || Prefs.dynamic(this) != builtDynamic || Prefs.seedColor(this) != builtSeed || BackEffect.pressGlow(this) != builtFx || KbTheme.current(this) != builtTheme || Prefs.int(this, CustomTheme.REV, 0) != builtCustomRev ||
             KbMode.pref(this) != builtMode || Prefs.bool(this, "tritone", true) != builtTri || Prefs.accentStyle(this) != builtStyle || Prefs.int(this, "blur_tint", 62) != builtTint || Prefs.int(this, "key_alpha", 100) != builtKeyAlpha || Prefs.int(this, "key_tint", 100) != builtKeyTint || Prefs.bool(this, "blur", false) != builtBlurPref || Prefs.int(this, "key_depth", 0) != builtKeyDepth || Prefs.int(this, "blur_radius", GlassDefaults.BLUR_RADIUS) != builtBlurRad
         // The app restarted input on the SAME field (many apps do when the field is cleared or the send button changes):
         // nothing about the field changed, so keep the keyboard as it is. Rebuilding every key and re-applying the window

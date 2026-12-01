@@ -308,6 +308,86 @@ class SettingsUi(private val a: Activity) {
         setOnClickListener { onClick() }; ripple(this)
     }
 
+    /** A colour setting: title, a round swatch of the current colour, chevron. */
+    fun colorRow(title: String, sub: String?, color: Int, onClick: () -> Unit): View = row().apply {
+        addView(texts(title, sub), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = 8.dp })
+        addView(View(a).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color); setStroke(2.dp, ColorUtils.setAlphaComponent(onSurface, 0x33)) }
+        }, LinearLayout.LayoutParams(28.dp, 28.dp).apply { marginEnd = 8.dp })
+        addView(chevron(), LinearLayout.LayoutParams(20.dp, 20.dp))
+        setOnClickListener { onClick() }; ripple(this)
+    }
+
+    /**
+     * Colour picker: hue, saturation and brightness sliders (plus opacity when [alpha]) and a hex field. Every step is
+     * applied live through [onPick], so the pinned keyboard preview follows; Cancel (or Back) restores the old colour.
+     */
+    fun colorDialog(title: String, initial: Int, alpha: Boolean, onClose: () -> Unit = {}, onPick: (Int) -> Unit) {
+        val hsv = FloatArray(3); Color.colorToHSV(initial, hsv)
+        var al = if (alpha) Color.alpha(initial) else 255
+        var silent = false
+        fun cur() = Color.HSVToColor(al, hsv)
+        val chip = View(a)
+        val hex = EditText(a).apply {
+            setSingleLine(); setTextColor(onSurface); textSize = 16f; typeface = Typeface.MONOSPACE
+            filters = arrayOf(android.text.InputFilter.LengthFilter(9))
+            setPadding(16.dp, 10.dp, 16.dp, 10.dp)
+            background = GradientDrawable().apply { cornerRadius = 14.dp.toFloat(); setColor(inputBg) }
+        }
+        fun hexOf(c: Int) = if (alpha) String.format("#%08X", c) else String.format("#%06X", c and 0xFFFFFF)
+        val sliders = ArrayList<Pair<Slider, () -> Float>>()
+        fun sync() {
+            silent = true
+            chip.background = GradientDrawable().apply { cornerRadius = 14.dp.toFloat(); setColor(cur()); setStroke(2.dp, ColorUtils.setAlphaComponent(onSurface, 0x33)) }
+            if (!hex.hasFocus()) hex.setText(hexOf(cur()))
+            sliders.forEach { (s, v) -> if (s.value != v()) s.value = v() }
+            silent = false
+        }
+        fun slider(label: String, max: Float, get: () -> Float, set: (Float) -> Unit) = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(a).apply { text = label; textSize = 13f; setTextColor(onSurfaceVar) })
+            val s = Slider(a).apply {
+                valueFrom = 0f; valueTo = max; stepSize = 1f; isTickVisible = false; labelBehavior = LabelFormatter.LABEL_GONE
+                trackHeight = 12.dp; thumbRadius = 14.dp; haloRadius = 22.dp; value = get().coerceIn(0f, max)
+                tintSlider(this)
+                addOnChangeListener { _, v, fromUser -> if (fromUser && !silent) { set(v); sync(); onPick(cur()) } }
+            }
+            sliders.add(s to get)
+            addView(s, LinearLayout.LayoutParams(-1, -2))
+        }
+        val box = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(24.dp, 8.dp, 24.dp, 0)
+            addView(chip, LinearLayout.LayoutParams(-1, 44.dp))
+            addView(hex, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 12.dp })
+            addView(slider("Hue", 359f, { hsv[0] }) { hsv[0] = it }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 10.dp })
+            addView(slider("Saturation", 100f, { hsv[1] * 100f }) { hsv[1] = it / 100f }, LinearLayout.LayoutParams(-1, -2))
+            addView(slider("Brightness", 100f, { hsv[2] * 100f }) { hsv[2] = it / 100f }, LinearLayout.LayoutParams(-1, -2))
+            if (alpha) addView(slider("Opacity", 255f, { al.toFloat() }) { al = it.toInt() }, LinearLayout.LayoutParams(-1, -2))
+        }
+        hex.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, af: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(e: android.text.Editable?) {
+                if (silent || !hex.hasFocus()) return
+                val t = e.toString().trim().removePrefix("#")
+                if (t.length != (if (alpha) 8 else 6)) return
+                val v = t.toLongOrNull(16)?.toInt() ?: return
+                val c = if (alpha) v else v or 0xFF000000.toInt()
+                Color.colorToHSV(c, hsv); al = if (alpha) Color.alpha(c) else 255
+                sync(); onPick(cur())
+            }
+        })
+        sync()
+        val d = dialog(title).setView(android.widget.ScrollView(a).apply { addView(box) })
+            .setPositiveButton("Done", null)
+            .setNegativeButton("Cancel") { _, _ -> onPick(initial) }
+            .setOnCancelListener { onPick(initial) }
+            .setOnDismissListener { onClose() }
+            .show()
+        d.window?.setDimAmount(0.12f)       // the keyboard preview stays visible behind
+        tint(d)
+    }
+
     /** Opens a picker or editor: title, the current value on the right (grey), chevron. */
     fun value(title: String, value: String, sub: String? = null, onClick: () -> Unit): View = row().apply {
         addView(texts(title, sub), LinearLayout.LayoutParams(-2, -2))
@@ -468,41 +548,77 @@ class SettingsUi(private val a: Activity) {
         return root
     }
 
-    /** Theme picker: a 2x2 grid of live miniatures (real shell + keycap skin of each theme); tapping one applies it. */
-    fun themePicker(onChange: () -> Unit): View = stack().apply {
+    /** Gliding tab strip (the segmented control). Returns the view and a function that glides its pill to a tab. */
+    fun tabs(labels: List<String>, selected: Int, cb: (Int) -> Unit): Pair<View, (Int) -> Unit> {
+        val seg = Segmented(a, labels, segTrack, segPill, onSurface, onSurfaceVar, medium).apply { select(selected, false); this.onSelect = cb }
+        return seg to { i: Int -> seg.select(i, true) }
+    }
+
+    /**
+     * Theme picker: a 2-column grid of live miniatures (real shell + keycap skin of each theme); tapping one applies it.
+     * Your Custom theme and the themes you saved follow the built-in ones and carry a small share button.
+     */
+    fun themePicker(
+        onEdit: (View) -> Unit = {}, onShare: (CustomTheme) -> Unit = {}, onUseSaved: (CustomTheme) -> Unit = {},
+        onDeleteSaved: (CustomTheme) -> Unit = {}, onChange: () -> Unit,
+    ): View = stack().apply {
         addView(TextView(a).apply { text = "Theme"; textSize = 17f; setTextColor(onSurface) })
-        val cards = ArrayList<Pair<KbTheme, View>>()
+        class Entry(val th: KbTheme, val spec: CustomTheme?, val saved: Boolean)
+        val working = CustomTheme.load(a)
+        val workingCode = working.toCode()
+        val entries = KbTheme.values().filter { it != KbTheme.CUSTOM }.map { Entry(it, null, false) } +
+            Entry(KbTheme.CUSTOM, working, false) +
+            CustomTheme.saved(a).filter { it.toCode() != workingCode }.map { Entry(KbTheme.CUSTOM, it, true) }
+        val cards = ArrayList<Pair<Entry, View>>()
         fun refresh() {
             val cur = KbTheme.current(a)
-            cards.forEach { (th, v) ->
+            cards.forEach { (e, v) ->
                 v.background = GradientDrawable().apply {
                     cornerRadius = Metrics.FIELD_RADIUS.dp.toFloat()
                     setColor(segTrack)
-                    if (th == cur) setStroke(3.dp, primary)
+                    if (!e.saved && e.th == cur) setStroke(3.dp, primary)
                 }
             }
         }
         val grid = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 14.dp, 0, 0) }
-        KbTheme.values().toList().chunked(2).forEach { pair ->
+        entries.chunked(2).forEach { pair ->
             val line = LinearLayout(a)
-            pair.forEachIndexed { i, th ->
+            pair.forEachIndexed { i, e ->
+                val sp = e.spec
+                val label = sp?.name ?: e.th.label
                 val card = LinearLayout(a).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(8.dp, 8.dp, 8.dp, 12.dp)
-                    contentDescription = th.label
-                    addView(ThemeSwatch(a, th), LinearLayout.LayoutParams(-1, 76.dp))
-                    addView(TextView(a).apply { text = th.label; textSize = 15f; setTextColor(onSurface); typeface = medium },
+                    contentDescription = label
+                    addView(FrameLayout(a).apply {
+                        addView(ThemeSwatch(a, e.th, sp), FrameLayout.LayoutParams(-1, -1))
+                        if (sp != null) addView(ImageView(a).apply {
+                            setImageResource(R.drawable.ic_share); imageTintList = ColorStateList.valueOf(onSurface)
+                            setPadding(6.dp, 6.dp, 6.dp, 6.dp); contentDescription = "Share $label"
+                            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ColorUtils.setAlphaComponent(surface, 0xE6)) }
+                            SettingsFeel.press(this, 0.88f)
+                            setOnClickListener { onShare(sp) }
+                        }, FrameLayout.LayoutParams(28.dp, 28.dp, Gravity.TOP or Gravity.END).apply { topMargin = 4.dp; marginEnd = 4.dp })
+                    }, LinearLayout.LayoutParams(-1, 76.dp))
+                    addView(TextView(a).apply { text = label; textSize = 15f; setTextColor(onSurface); typeface = medium; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
                         LinearLayout.LayoutParams(-2, -2).apply { topMargin = 8.dp; marginStart = 4.dp })
-                    addView(TextView(a).apply { text = th.blurb; textSize = 12f; setTextColor(onSurfaceVar) },
+                    addView(TextView(a).apply { text = if (e.saved) "Saved · tap to use" else e.th.blurb; textSize = 12f; setTextColor(onSurfaceVar) },
                         LinearLayout.LayoutParams(-2, -2).apply { marginStart = 4.dp })
                     SettingsFeel.press(this, 0.96f)
                     setOnClickListener {
-                        if (KbTheme.current(a) != th) { Prefs.setStr(a, KbTheme.PREF, th.id); refresh(); onChange() }
+                        when {
+                            e.saved -> if (sp != null) onUseSaved(sp)
+                            KbTheme.current(a) != e.th -> { Prefs.setStr(a, KbTheme.PREF, e.th.id); refresh(); onChange() }
+                            e.th == KbTheme.CUSTOM -> onEdit(this)       // the chosen custom theme opens its builder
+                            else -> Unit
+                        }
                     }
+                    if (e.saved) setOnLongClickListener { if (sp != null) onDeleteSaved(sp); true }
                 }
-                cards.add(th to card)
+                cards.add(e to card)
                 line.addView(card, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i == 0) marginEnd = 10.dp })
             }
+            if (pair.size == 1) line.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
             grid.addView(line, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10.dp })
         }
         refresh(); addView(grid)

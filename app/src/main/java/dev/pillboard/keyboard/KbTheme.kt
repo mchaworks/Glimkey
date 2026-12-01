@@ -44,11 +44,13 @@ enum class KbTheme(
     MECHANICAL("mechanical", "Mechanical", "Dished keycaps in a metal case that sink when pressed", KeySkin.MECHANICAL, 6, 4, 16, 8, 8),
     CLAY("clay", "Clay", "Soft neumorphic keys that press inward", KeySkin.CLAY, 14, 2, 24, 16, 16),
     PIXEL("pixel", "Pixel", "8-bit blocks, notched corners, chunky shadow", KeySkin.PIXEL, 4, 4, 0, 0, 0),
-    LCD("lcd", "Nokia LCD", "Green LCD, ghosted keys, keypad beeps", KeySkin.LCD, 3, 3, 8, 3, 3);
+    LCD("lcd", "Nokia LCD", "Green LCD, ghosted keys, keypad beeps", KeySkin.LCD, 3, 3, 8, 3, 3),
+    /** Built by the user (Appearance > Theme & mode > Build your own). Skin, geometry and palette come from [CustomTheme]; the values here are its defaults. */
+    CUSTOM("custom", "Custom", "Your own. Tap again to edit", KeySkin.PAPER, 7, 4, 14, 6, 8);
 
     val isGlass get() = this == GLASS
-    val keyRKey get() = if (this == GLASS) "key_r" else "key_r_$id"
-    val keyGapKey get() = if (this == GLASS) "key_gap" else "key_gap_$id"
+    val keyRKey get() = when (this) { GLASS -> "key_r"; CUSTOM -> CustomTheme.K_KEY_R; else -> "key_r_$id" }
+    val keyGapKey get() = when (this) { GLASS -> "key_gap"; CUSTOM -> CustomTheme.K_KEY_GAP; else -> "key_gap_$id" }
 
     /** Font overlay applied on top of the keyboard's Material theme (0 = keep Google Sans Rounded). */
     val fontOverlay: Int get() = when (this) {
@@ -59,6 +61,7 @@ enum class KbTheme(
         CLAY -> 0
         PIXEL -> R.style.Overlay_Font_Mono
         LCD -> R.style.Overlay_Font_Condensed
+        CUSTOM -> 0      // the font of a custom theme depends on the user's choice: see [CustomTheme.font]
     }
 
     /** Typing-sound folder used when Settings > Sound style is "Follow theme". */
@@ -70,6 +73,7 @@ enum class KbTheme(
         CLAY -> "neu"
         PIXEL -> "pixel"
         LCD -> "lcd"
+        CUSTOM -> "glass"   // overridden by the skin of the custom theme in TypingSound.folderOf
         else -> "ios"
     }
 
@@ -81,6 +85,7 @@ enum class KbTheme(
         CLAY -> if (night) Palette.CLAY_NIGHT else Palette.CLAY_DAY
         PIXEL -> Palette.PIXEL
         LCD -> if (night) Palette.LCD_NIGHT else Palette.LCD_DAY
+        CUSTOM -> error("A custom theme builds its palette from CustomTheme")
     }
 
     companion object {

@@ -36,11 +36,11 @@ jobs:
           gradle-version: 8.10.2
       - run: gradle assembleRelease --no-daemon
       - name: Name the APK
-        run: cp app/build/outputs/apk/release/*.apk "Glimkey-v${APP_VERSION}.apk"
+        run: cp app/build/outputs/apk/release/*.apk "Glimkey-v${APP_VERSION}-build-${{ github.run_number }}.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: glimkey-apk
-          path: Glimkey-v${{ env.APP_VERSION }}.apk
+          path: Glimkey-v${{ env.APP_VERSION }}-build-${{ github.run_number }}.apk
       - name: Publish release
         if: github.event_name != 'pull_request'
         env:
@@ -48,7 +48,7 @@ jobs:
         run: |
           gh release delete "v${APP_VERSION}" --yes || true
           gh release create "v${APP_VERSION}" \
-            "Glimkey-v${APP_VERSION}.apk" \
+            "Glimkey-v${APP_VERSION}-build-${{ github.run_number }}.apk" \
             --title "Glimkey v${APP_VERSION}" \
             --notes "Glimkey v${APP_VERSION} (build ${{ github.run_number }}, ${GITHUB_SHA::7})." \
             --target "${{ github.sha }}" \

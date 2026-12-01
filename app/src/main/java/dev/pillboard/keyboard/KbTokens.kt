@@ -18,9 +18,11 @@ import com.google.android.material.R as MR
  * Resolved from the (dynamic or static) Material theme of [ctx]. Components must read from here
  * instead of hard-coding values, so the keyboard stays one coherent product.
  */
-class KbTokens(ctx0: Context, val theme: KbTheme = KbTheme.current(ctx0)) {
+class KbTokens(ctx0: Context, val theme: KbTheme = KbTheme.current(ctx0), custom: CustomTheme? = null) {
     /** The context whose Material theme matches the keyboard's chosen mode (Settings > Appearance > Mode). */
     private val ctx: Context = KbMode.matching(ctx0)
+    /** The user's own theme (null for every built-in); [custom] lets a preview show a theme that is not saved yet. */
+    private val cu: CustomTheme? = if (theme == KbTheme.CUSTOM) (custom ?: CustomTheme.load(ctx0)) else null
     companion object {
         const val KEY_R_DEFAULT = 10
         /** Shadow room around floating popups (a popup window clips anything outside its bounds). */
@@ -28,12 +30,12 @@ class KbTokens(ctx0: Context, val theme: KbTheme = KbTheme.current(ctx0)) {
     }
 
     private fun c(attr: Int, fb: Int): Int = MaterialColors.getColor(ctx, attr, fb)
-    val night = KbMode.night(ctx)
+    val night = cu?.dark ?: KbMode.night(ctx)
 
     // ---- theme: Liquid Glass resolves colours from the Material theme (below), every other theme from its fixed palette ----
     val isGlass = theme.isGlass
-    val skin = theme.skin
-    private val p: Palette? = if (isGlass) null else theme.palette(night)
+    val skin = cu?.skin ?: theme.skin
+    private val p: Palette? = if (isGlass) null else (cu?.palette() ?: theme.palette(night))
     /** Monochrome accent (the default): shell and keys are pure neutral greys, with no colour cast from the accent. */
     private val mono = isGlass && Prefs.isMono(ctx)
     /** The chosen accent's tones (fixed accent only): the shell and keys are tinted by it, so a blue accent no longer sits on a lavender shell. */
@@ -47,6 +49,14 @@ class KbTokens(ctx0: Context, val theme: KbTheme = KbTheme.current(ctx0)) {
         KbTheme.CLAY -> null
         KbTheme.PIXEL -> pixelFace()
         KbTheme.LCD -> Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        KbTheme.CUSTOM -> when (cu?.font) {
+            CustomFont.SERIF -> Typeface.create("serif", Typeface.NORMAL)
+            CustomFont.MONO -> Typeface.create("monospace", Typeface.BOLD)
+            CustomFont.CLEAN -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            CustomFont.CONDENSED -> Typeface.create("sans-serif-condensed", Typeface.BOLD)
+            CustomFont.PIXEL -> pixelFace()
+            else -> null
+        }
     }
 
     /** Pixel font: drop any pixel TTF (e.g. Press Start 2P / Silkscreen, OFL) at assets/fonts/pixel.ttf; bold monospace otherwise. */
@@ -54,9 +64,9 @@ class KbTokens(ctx0: Context, val theme: KbTheme = KbTheme.current(ctx0)) {
         catch (_: Exception) { Typeface.create("monospace", Typeface.BOLD) }
 
     // ---- geometry ----
-    val containerRadius = theme.shellRadiusDp.dp.toFloat()
-    val stripRadius = theme.stripRadiusDp.dp.toFloat()      // glass: near-pill, the strip reads as a capsule inside the shell
-    val popupRadius = theme.popupRadiusDp.dp.toFloat()
+    val containerRadius = (cu?.shellR ?: theme.shellRadiusDp).dp.toFloat()
+    val stripRadius = (cu?.stripR ?: theme.stripRadiusDp).dp.toFloat()      // glass: near-pill, the strip reads as a capsule inside the shell
+    val popupRadius = (cu?.popupR ?: theme.popupRadiusDp).dp.toFloat()
     val specialRadiusBoost = 0.dp      // iOS 26: every keycap shares one corner radius
     val actionRadiusBoost = if (isGlass) 2.dp else 0.dp       // Enter / active Shift: a touch rounder (glass only)
     val pressRadiusBoost = if (isGlass) 2.dp else 0.dp        // corner morph while pressed (glass only)
@@ -81,10 +91,10 @@ class KbTokens(ctx0: Context, val theme: KbTheme = KbTheme.current(ctx0)) {
     val pressMs = if (isGlass) 65L else 40L
     val pressScale = 0.94f
     /** How far (dp per axis) a pressed key shrinks. Only glass squeezes; paper barely, terminal and mechanical not at all (they move another way). */
-    val pressShrinkDp = when (skin) { KeySkin.FLAT -> 4; KeySkin.PAPER -> 2; KeySkin.CLAY -> 2; else -> 0 }
+    val pressShrinkDp = cu?.feel?.shrinkDp ?: when (skin) { KeySkin.FLAT -> 4; KeySkin.PAPER -> 2; KeySkin.CLAY -> 2; else -> 0 }
     // glass: a small controlled overshoot; paper: soft; terminal: instant (critically damped); mechanical: a quick tiny bounce
-    val springDamping = when (skin) { KeySkin.FLAT -> 0.62f; KeySkin.PAPER -> 0.80f; KeySkin.TERMINAL -> 0.98f; KeySkin.MECHANICAL -> 0.55f; KeySkin.CLAY -> 0.85f; KeySkin.PIXEL -> 0.98f; KeySkin.LCD -> 0.98f }
-    val springOmega = when (skin) { KeySkin.FLAT -> 22f; KeySkin.PAPER -> 30f; KeySkin.TERMINAL -> 80f; KeySkin.MECHANICAL -> 40f; KeySkin.CLAY -> 26f; KeySkin.PIXEL -> 90f; KeySkin.LCD -> 90f }
+    val springDamping = cu?.feel?.damping ?: when (skin) { KeySkin.FLAT -> 0.62f; KeySkin.PAPER -> 0.80f; KeySkin.TERMINAL -> 0.98f; KeySkin.MECHANICAL -> 0.55f; KeySkin.CLAY -> 0.85f; KeySkin.PIXEL -> 0.98f; KeySkin.LCD -> 0.98f }
+    val springOmega = cu?.feel?.omega ?: when (skin) { KeySkin.FLAT -> 22f; KeySkin.PAPER -> 30f; KeySkin.TERMINAL -> 80f; KeySkin.MECHANICAL -> 40f; KeySkin.CLAY -> 26f; KeySkin.PIXEL -> 90f; KeySkin.LCD -> 90f }
     val spring = SpringInterpolator(springDamping, springOmega)
     val releaseMs = spring.settleMs    // ~340ms
     val morphMs = 180L                 // shape/tone change (Shift states)

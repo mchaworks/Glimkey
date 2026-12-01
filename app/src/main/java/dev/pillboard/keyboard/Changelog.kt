@@ -5,6 +5,13 @@ object Changelog {
     class Entry(val title: String, val notes: List<String>)
 
     val entries = listOf(
+        Entry("Build your own keyboard", listOf(
+            "New Custom theme: Appearance › Theme & mode › Build your own, with its own page and a live keyboard preview",
+            "Pick a skin (Flat, Paper, Terminal, Mechanical, Clay, Pixel, LCD), nine colors, corner shapes, font and key motion",
+            "Start from any built-in theme, then change what you like",
+            "Swipe between Look, Colors, Shape and Save. Save keeps your theme under Theme, with a small share button for its short code (GKT1-…)",
+            "Import a friend's code under Theme: you see a preview before it is added",
+        )),
         Entry("Setup and username", listOf(
             "New first-run setup: a short animated welcome, your own username, and a quick way to switch the keyboard on",
             "Your username greets you on Home and names your weekly recap",

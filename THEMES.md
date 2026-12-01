@@ -30,3 +30,14 @@ Theme accent, or Rainbow. Code: `TapFx.kt` (`TapEffect` + `TapFxView`, an untouc
 **Back effect** (Settings > Appearance > Effects > Back effect): drawn behind the keys, on the shell, so it shows through the gaps and around the keycaps.
 Off, Press glow (the built-in glass glow, moved here from Appearance; still the default on Liquid Glass, Android 13+), Paint splat (irregular blob + droplets), Glow bloom, Ink spread. It shares "Tap effect color" and can be combined with a front tap effect.
 Code: `BackEffect` + `TapFxBackView` in `TapFx.kt` (child 0 of the host, under the key rows, clipped to the shell shape).
+
+## Custom theme (Build your own)
+
+`CustomTheme.kt` holds the user's theme: skin, 5 corner/spacing values, 9 colours (`ColorSlot`), font and key motion.
+It is stored as separate `ct_*` preferences, so the normal sliders, Reset and Back up work on it. `KbTheme.CUSTOM`
+resolves its skin, geometry and palette through `KbTokens` (which reads `CustomTheme`), so every component draws it
+like a built-in theme. Edits bump `ct_rev`, which makes the keyboard service rebuild.
+
+Saved themes: `ct_saved` holds a JSON array of share codes (max 12), shown under Theme with a small share button.
+Share code: `GKT1-` + URL-safe base64 of deflated JSON (`v`, `n`, `s`, `f`, `m`, `g[5]`, `c[9]` as AARRGGBB).
+`CustomTheme.decode` whitelists enums, clamps numbers and caps the size; nothing in a code is executed.
