@@ -80,6 +80,7 @@ class SettingsActivity : Activity() {
     private lateinit var menuRoot: FrameLayout  // the window-sized stack: the top-right menu grows out of its button inside it
     private var menu: MenuMorph? = null
     private var splashReady = false
+    private var setup: SetupScreen? = null          // first-run setup layer, null once it is done
     private lateinit var searchBar: View          // iOS 26: a glass capsule floating at the bottom of Home
     private lateinit var searchInput: EditText
     private var searchSilent = false               // true while the code (not the user) edits the field
@@ -329,6 +330,12 @@ class SettingsActivity : Activity() {
             Item(Page.FEEDBACK, "Sound volume", "volume loud quiet click", group = "Typing sound", visible = { Prefs.bool(this, "sound", false) }) {
                 ui.slider("Sound volume", 10, 300, "sound_vol", 60, listOf("Quiet" to 30, "Standard" to 60, "Loud" to 100, "Max" to 300), unit = "%") { TypingSound.play(this, TypingSound.Kind.STANDARD) }
             },
+            Item(Page.ADVANCED, "Username", "username name profile greeting usn snippet", group = "Profile") {
+                ui.value("Username", Profile.name(this).ifEmpty { "Not set" }, "Greets you on Home. Type ${Profile.SNIPPET} and a space to insert it (Snippets).") { editUsername() }
+            },
+            Item(Page.ADVANCED, "Run setup again", "setup welcome onboarding intro first run tour", group = "Profile") {
+                ui.action("Run setup again", "Show the welcome and username steps once more") { Profile.reset(this); page = Page.HOME; recreate() }
+            },
             Item(Page.ADVANCED, "Clear learned words", "forget learned dictionary personal suggestions words reset", group = "Learned data") {
                 ui.action("Clear learned words", "Forget the words and word pairs the keyboard learned from you") {
                     Suggestions.clearLearned(this)
@@ -488,6 +495,7 @@ class SettingsActivity : Activity() {
 
     // ---- Changelog: a sheet with the newest entry once after an update, or every entry on request ----
     private fun maybeShowWhatsNew() {
+        if (setup != null) return                          // the first-run setup goes first; this runs again once it is done
         val cur = buildCode(); val seen = Prefs.int(this, "seen_build", 0)
         if (cur <= 0 || seen == cur) return
         Prefs.setInt(this, "seen_build", cur)
@@ -630,12 +638,15 @@ class SettingsActivity : Activity() {
         splash.setKeepOnScreenCondition { val t = SystemClock.uptimeMillis() - bootAt; cold && t < Opening.MAX_MS && !(splashReady && t >= Opening.MIN_MS) }
         splash.setOnExitAnimationListener { p ->
             val home = page == Page.HOME
+            val fly = home && setup == null                // with the setup on top, the logo just blurs away and the setup springs in
             val parts = mutableListOf<View>()
             parts += if (home) navMore else navBack
             parts += top
             for (i in 0 until minOf(body.childCount, 12)) parts += body.getChildAt(i)
-            if (home) { parts += searchBar; navBrand.animate().cancel(); navBrand.alpha = 0f }     // the capsule fades in as the logo arrives
-            Opening.play(p, parts, if (home) navLogo else null, if (home) navBrand else null)
+            if (home) parts += searchBar
+            if (fly) { navBrand.animate().cancel(); navBrand.alpha = 0f }     // the capsule fades in as the logo arrives
+            Opening.play(p, parts, if (fly) navLogo else null, if (fly) navBrand else null)
+            setup?.start(220)
         }
         setTheme(if (Prefs.dynamic(this)) R.style.Theme_Pillboard_App else R.style.Theme_Pillboard_App_Static)
         super.onCreate(savedInstanceState)
@@ -710,6 +721,7 @@ class SettingsActivity : Activity() {
             (searchBar.layoutParams as FrameLayout.LayoutParams).bottomMargin = insetBottom + 12.dp   // rides above the keyboard
             searchBar.requestLayout()
             applyColPad()
+            setup?.setInsets(insetTop, insetBottom)
             val field = testInput
             if (ime.bottom > 0 && field != null && field.hasFocus()) {
                 scroll.post { field.requestRectangleOnScreen(android.graphics.Rect(0, 0, field.width, field.height + 24.dp), false) }
@@ -717,6 +729,15 @@ class SettingsActivity : Activity() {
             insets
         }
         renderPage()
+        if (!Profile.setupDone(this)) {
+            val s = SetupScreen(this, ui,
+                savedInstanceState?.getInt("setup_step", 0) ?: 0,
+                savedInstanceState?.getString("setup_draft").orEmpty().ifEmpty { Profile.name(this) }) { finishSetup() }
+            setup = s
+            stack.addView(s, FrameLayout.LayoutParams(-1, -1))
+            s.setInsets(insetTop, insetBottom)
+            if (savedInstanceState != null) s.start(80L) else content.postDelayed({ s.start() }, Opening.MAX_MS + 500L)
+        }
         maybeShowWhatsNew()
         scroll.doOnLayout { splashReady = true }      // rows are laid out: the splash can let go
         searchBar.post { (searchBar as? GlassBar)?.pulse(900) }
@@ -835,11 +856,13 @@ class SettingsActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState); outState.putString("page", page.name); outState.putInt("scrollY", scroll.scrollY)
+        setup?.let { outState.putInt("setup_step", it.stepIndex()); outState.putString("setup_draft", it.draftName()) }
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            setup?.back() == true -> Unit
             menu?.isOpen == true -> menu?.dismiss()
             query.isNotEmpty() -> { query = ""; setSearchText(""); renderBody(animate = true, dir = BlurDir.DOWN) }
             page != Page.HOME -> up()
@@ -847,7 +870,7 @@ class SettingsActivity : Activity() {
         }
     }
 
-    override fun onResume() { super.onResume(); updateStatus(animate = true); resumeInstall() }
+    override fun onResume() { super.onResume(); updateStatus(animate = true); resumeInstall(); setup?.refresh() }
 
     private fun updateStatus(animate: Boolean = false) {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
@@ -898,7 +921,8 @@ class SettingsActivity : Activity() {
                     addView(LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
                         addView(TextView(context).apply {
-                            text = "Glimkey Keyboard"; textSize = 18f; setTextColor(ui.onSurface)
+                            text = if (Profile.name(this@SettingsActivity).isEmpty()) "Glimkey Keyboard" else Profile.greeting(this@SettingsActivity)
+                            textSize = 18f; setTextColor(ui.onSurface); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
                             ResourcesCompat.getFont(context, R.font.gsr_medium)?.let { typeface = it }
                         })
                         addView(st, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 5.dp })
@@ -1086,7 +1110,7 @@ class SettingsActivity : Activity() {
         val w = TypingStats.week(this, 0); val p = TypingStats.week(this, 1)
         if (!TypingStats.enabled(this)) col.addView(tv("Typing stats are off. Turn on Collect typing stats under Typing to get a weekly recap.", 15f, ui.onSurface))
         else {
-            col.addView(tv("This week · " + Wrapped.range(w), 14f, ui.onSurfaceVar))
+            col.addView(tv(Profile.name(this).let { if (it.isEmpty()) "This week" else "$it's week" } + " · " + Wrapped.range(w), 14f, ui.onSurfaceVar))
             fun cell(num: String, label: String, delta: String) = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
@@ -1157,6 +1181,56 @@ class SettingsActivity : Activity() {
             .setSingleChoiceItems(ls.map { it.name }.toTypedArray(), ls.indexOfFirst { it.code == targetCode() }) { d, i ->
                 Prefs.setStr(this, "tr_target", ls[i].code); d.dismiss(); renderBody(animate = true)
             }.setNegativeButton("Cancel", null).show())
+    }
+
+    private fun editUsername() {
+        val input = EditText(this).apply {
+            setText(Profile.name(this@SettingsActivity)); setSingleLine()
+            setTextColor(ui.onSurface); setHintTextColor(ui.onSurfaceVar); textSize = 17f; hint = "username"
+            setPadding(16.dp, 12.dp, 16.dp, 12.dp)
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 16.dp.toFloat(); setColor(ui.inputBg) }
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            filters = arrayOf(android.text.InputFilter { src, st, en, dest, ds, de ->
+                val sb = StringBuilder()
+                for (i in st until en) if (Profile.allowed(src[i])) sb.append(src[i])
+                var out = sb.toString()
+                val room = Profile.MAX - (dest.length - (de - ds))
+                if (out.length > room) out = out.substring(0, maxOf(room, 0))
+                if (out.length == en - st) null else out
+            })
+        }
+        val wrap = FrameLayout(this).apply { setPadding(20.dp, 8.dp, 20.dp, 0); addView(input, FrameLayout.LayoutParams(-1, -2)) }
+        ui.tint(ui.dialog("Username").setView(wrap)
+            .setPositiveButton("Save") { _, _ ->
+                val n = input.text.toString()
+                if (Profile.check(n) == Profile.Check.OK) { Profile.setName(this, n); renderBody(animate = true) }
+                else android.widget.Toast.makeText(this, "3 to 16 characters, starting with a letter", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null).show())
+    }
+
+    /** The setup is done: its layer fades away while Home springs in under it, top to bottom. */
+    private fun finishSetup() {
+        val s = setup ?: return
+        setup = null
+        renderPage()                                   // the Home header now greets by name
+        val home = page == Page.HOME
+        val parts = mutableListOf<View>()
+        parts += if (home) navMore else navBack
+        parts += top
+        for (i in 0 until minOf(body.childCount, 12)) parts += body.getChildAt(i)
+        if (home) parts += searchBar
+        val pop = SpringInterpolator(0.88f, 15f)
+        parts.forEachIndexed { i, v ->
+            v.animate().cancel()
+            v.alpha = 0f; v.translationY = 18.dp.toFloat(); v.scaleX = 0.97f; v.scaleY = 0.97f
+            v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                .setStartDelay(160L + i * 32L).setDuration(pop.settleMs).setInterpolator(pop).start()
+        }
+        s.animate().cancel()
+        s.animate().alpha(0f).scaleX(1.05f).scaleY(1.05f).setDuration(420).setInterpolator(BlurTextTokens.outEase)
+            .withEndAction { (s.parent as? ViewGroup)?.removeView(s) }.start()
+        content.postDelayed({ if (!isDestroyed && !isFinishing) maybeShowWhatsNew() }, 700)
     }
 
     private fun editText(title: String, key: String, secret: Boolean) {

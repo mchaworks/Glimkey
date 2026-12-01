@@ -5,6 +5,12 @@ object Changelog {
     class Entry(val title: String, val notes: List<String>)
 
     val entries = listOf(
+        Entry("Setup and username", listOf(
+            "New first-run setup: a short animated welcome, your own username, and a quick way to switch the keyboard on",
+            "Your username greets you on Home and names your weekly recap",
+            "Type ;usn and a space to insert it anywhere (turn on Snippets under Extras)",
+            "Change it, or run the setup again, under Advanced",
+        )),
         Entry("Extras", listOf(
             "New Extras page in Settings. Everything in it is off by default, so the keyboard stays clean",
             "Snippets: type a shortcut like ;mail and a space to insert your saved text",
