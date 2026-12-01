@@ -603,8 +603,11 @@ class PillboardService : InputMethodService() {
                 val oldH = pageKey?.visualH ?: 0
                 symbols = !symbols; extra = false     // ABC leaves the third page too; 123 always opens the first symbols page
                 if (symbols) shiftBeforeSymbols = shift
-                else if (Prefs.bool(this@PillboardService, "keepcaps", true)) { if (shiftBeforeSymbols != Shift.OFF) shift = shiftBeforeSymbols }
-                else if (shift == Shift.LOCK) shift = Shift.OFF       // option off: caps lock ends when you come back from 123
+                else {
+                    // Caps lock always ends when you come back from 123; only a one-shot Shift is kept (Settings > Typing > Keep Shift on 123)
+                    if (Prefs.bool(this@PillboardService, "keepcaps", true) && shiftBeforeSymbols == Shift.ON) shift = Shift.ON
+                    else { shift = Shift.OFF; autoCap() }
+                }
                 val dir = if (symbols) BlurDir.UP else BlurDir.DOWN         // same vertical language as Shift: 123 rises, ABC settles
                 render(animateRows = true, dir = dir)    // the new label is already in place; Blur Replace only changes what is painted
                 pageKey?.morphLabel(if (symbols) "ABC" else numLabel, from = from, inherited = running, oldW = oldW, oldH = oldH, dir = dir)

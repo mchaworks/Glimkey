@@ -120,7 +120,7 @@ class SettingsActivity : Activity() {
             },
             Item(Page.TYPING, "Auto-capitalization", "capital sentence shift", group = "Writing") { ui.toggle("Auto-capitalization", "Capital letter at the start of sentences", "autocap", true) },
             Item(Page.TYPING, "Keep Shift on 123", "caps lock shift numbers symbols abc 123 switch stay", group = "Writing") {
-                ui.toggle("Keep Shift on 123", "Shift and Caps lock stay on when you switch to numbers and back. Off: they end when you return to ABC", "keepcaps", true)
+                ui.toggle("Keep Shift on 123", "Shift stays on when you switch to numbers and back. Caps lock always ends when you return to ABC", "keepcaps", true)
             },
             Item(Page.TYPING, "Double-space period", "dot full stop", group = "Writing") { ui.toggle("Double-space period", "Tap space twice to insert a period", "dblspace", true) },
             Item(Page.TYPING, "Repeat last line", "again redo termux command previous enter strip button", group = "Writing") {

@@ -102,10 +102,11 @@ class TapFxView(ctx: Context, private val t: KbTokens) : View(ctx) {
     }
 
     /** A burst for a press at ([lx], [ly]) inside [src] (the key's own coordinates). */
-    fun burst(src: View, lx: Float, ly: Float) {
+    fun burst(src: View, lx: Float, ly: Float, loc: IntArray? = null) {
         val e = TapEffect.current(context)
         if (e == TapEffect.OFF || width == 0) return
-        src.getLocationInWindow(a); getLocationInWindow(b)
+        if (loc != null) { a[0] = loc[0]; a[1] = loc[1] } else src.getLocationInWindow(a)
+        getLocationInWindow(b)
         val px = a[0] - b[0] + lx; val py = a[1] - b[1] + ly
         val mode = Prefs.str(context, TapEffect.COLOR_PREF, "auto")
         when (e) {
@@ -282,13 +283,14 @@ class TapFxBackView(ctx: Context, private val t: KbTokens) : View(ctx) {
         }
     }
 
-    fun burst(src: View, lx: Float, ly: Float) {
+    fun burst(src: View, lx: Float, ly: Float, loc: IntArray? = null) {
         val e = BackEffect.current(context)
         if (e == BackEffect.OFF || e == BackEffect.PRESS_GLOW || width == 0) return     // press glow is drawn by the glass shell itself
         var i = -1
         for (k in 0 until n) if (!alive[k]) { i = k; break }
         if (i < 0) return
-        src.getLocationInWindow(a); getLocationInWindow(b)
+        if (loc != null) { a[0] = loc[0]; a[1] = loc[1] } else src.getLocationInWindow(a)
+        getLocationInWindow(b)
         alive[i] = true; kind[i] = e.ordinal; age[i] = 0f
         cx[i] = a[0] - b[0] + lx; cy[i] = a[1] - b[1] + ly
         col[i] = colorFor(e, Prefs.str(context, TapEffect.COLOR_PREF, "auto"))

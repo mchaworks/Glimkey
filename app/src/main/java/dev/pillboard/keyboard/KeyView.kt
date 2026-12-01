@@ -968,6 +968,8 @@ class KeyView(
                 pendingKey?.get()?.let { if (it !== this) it.flushPendingTap() }
                 pendingKey = null
                 downX = e.x
+                // where this key sits now: the key can be rebuilt by its own action (123 / ABC re-render the row), after which it has no position
+                val fxLoc = IntArray(2); getLocationInWindow(fxLoc)
                 // 1) input first: nothing visual may ever sit in front of the commit
                 if (repeats) {
                     repeatCount = 0; onKey(); postDelayed(repeater, Prefs.int(context, "repeat_delay", 400).toLong())
@@ -986,8 +988,8 @@ class KeyView(
                 animateTo(true, e.x, e.y)
                 keyHaptic(pressKind)
                 keySound(soundLabel)
-                tapFxBack?.burst(this, e.x, e.y)
-                tapFx?.burst(this, e.x, e.y)
+                tapFxBack?.burst(this, e.x, e.y, fxLoc)
+                tapFx?.burst(this, e.x, e.y, fxLoc)
                 val hint = hintChar
                 if (hint != null) {
                     hintShown = true
