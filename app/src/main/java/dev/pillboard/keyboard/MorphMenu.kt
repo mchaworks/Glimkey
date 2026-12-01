@@ -62,28 +62,28 @@ internal class MenuMorph(
 
     fun show(anchor: View, anchorIcon: Int, items: List<MenuEntry>) {
         if (layer != null) return
-        val rowH = 48.dp; val pad = 6.dp
-        val cardW = 236.dp; val cardH = items.size * rowH + pad * 2
-        val radius = 28.dp.toFloat()
+        val rowH = 42.dp; val pad = 5.dp
+        val cardW = 168.dp; val cardH = items.size * rowH + pad * 2
+        val radius = 24.dp.toFloat()
         val animOn = animationsOn(ctx)
         val night = ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
         val lay = FrameLayout(ctx).apply { isClickable = true }          // also catches taps outside the card
         val card = GlassBar(ctx, src, tint).apply {
             blurAmount = 0.9f                                          // heavy blur: the page edge behind no longer reads as a line
-            glassTint = (tint and 0x00FFFFFF) or ((if (night) 0xB4 else 0xF2) shl 24)
+            glassTint = (tint and 0x00FFFFFF) or ((if (night) 0xEC else 0xF8) shl 24)
             bevelWidth = 10.dp.toFloat(); refractionHeight = 6.dp.toFloat(); dispersionStrength = 0f   // big card: strong lensing would bend the edges behind it
         }
         val light = View(ctx).apply {
-            background = GradientDrawable().apply { setColor(hl); cornerRadius = 20.dp.toFloat() }; alpha = 0f
+            background = GradientDrawable().apply { setColor(hl); cornerRadius = 18.dp.toFloat() }; alpha = 0f
         }
         card.addView(light, FrameLayout.LayoutParams(cardW - pad * 2, rowH).apply { setMargins(pad, pad, pad, 0) })
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
         val rows = items.map { m ->
             val c = if (m.danger) danger else ink
             LinearLayout(ctx).apply {
-                gravity = Gravity.CENTER_VERTICAL; setPadding(16.dp, 0, 16.dp, 0)
-                addView(TextView(ctx).apply { text = m.label; textSize = 16f; typeface = face; setTextColor(c); maxLines = 1 }, LinearLayout.LayoutParams(0, -2, 1f))
+                gravity = Gravity.CENTER_VERTICAL; setPadding(14.dp, 0, 14.dp, 0)
+                addView(TextView(ctx).apply { text = m.label; textSize = 15f; typeface = face; setTextColor(c); maxLines = 1 }, LinearLayout.LayoutParams(0, -2, 1f))
                 if (m.icon != 0) addView(ImageView(ctx).apply { setImageResource(m.icon); setColorFilter(c) }, LinearLayout.LayoutParams(20.dp, 20.dp))
             }.also { col.addView(it, LinearLayout.LayoutParams(-1, rowH)) }
         }
