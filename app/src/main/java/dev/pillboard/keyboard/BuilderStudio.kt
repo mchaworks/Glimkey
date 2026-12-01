@@ -25,6 +25,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -35,6 +36,8 @@ import androidx.core.graphics.ColorUtils
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.sin
 
 /**
@@ -177,20 +180,45 @@ internal class BuilderStudio(
         doneBtn.background = GradientDrawable().apply { cornerRadius = 100.dp.toFloat(); setColor(ColorUtils.setAlphaComponent(ink, 0x26)) }
     }
 
-    fun open() {
-        alpha = 0f
-        animate().alpha(1f).setDuration(220).setInterpolator(DecelerateInterpolator()).start()
+    /**
+     * The entrance: the backdrop blooms out of the button that was tapped ([originX]/[originY], screen pixels; the bottom centre
+     * when unknown), then the keyboard pops in with a little overshoot, the title and Done settle down from the top, the hint
+     * fades in, and the sheet springs up from the bottom. Each part is staggered so the studio assembles itself instead of
+     * appearing all at once. With animations off everything is simply there.
+     */
+    fun open(originX: Int = -1, originY: Int = -1) {
+        val anim = animationsOn(a)
+        if (anim) {
+            alpha = 0f
+            floater.alpha = 0f; floater.scaleX = 0.88f; floater.scaleY = 0.88f
+            hint.alpha = 0f
+            nameLabel.alpha = 0f; nameLabel.translationY = -10.dp.toFloat()
+            doneBtn.alpha = 0f; doneBtn.translationY = -10.dp.toFloat()
+        }
         doOnSized {
             sheet.translationY = sheetH.toFloat()
-            settleTo(minimized = false)
-            floater.scaleX = 0.94f; floater.scaleY = 0.94f
-            floater.animate().scaleX(1f).scaleY(1f).setDuration(420).setInterpolator(DecelerateInterpolator(2f)).start()
+            if (!anim) { settleTo(minimized = false); return@doOnSized }
+            val loc = IntArray(2); getLocationOnScreen(loc)
+            val cx = if (originX >= 0) (originX - loc[0]).coerceIn(0, width) else width / 2
+            val cy = if (originY >= 0) (originY - loc[1]).coerceIn(0, height) else (height * 0.8f).toInt()
+            val radius = hypot(max(cx, width - cx).toFloat(), max(cy, height - cy).toFloat())
+            animate().alpha(1f).setDuration(140).start()      // hides the first frame, before the reveal has a radius
+            android.view.ViewAnimationUtils.createCircularReveal(this, cx, cy, 0f, radius).apply {
+                duration = 560; interpolator = DecelerateInterpolator(1.6f); start()
+            }
+            floater.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(140).setDuration(560)
+                .setInterpolator(OvershootInterpolator(1.1f)).start()
+            nameLabel.animate().alpha(1f).translationY(0f).setStartDelay(220).setDuration(360).setInterpolator(DecelerateInterpolator(2f)).start()
+            doneBtn.animate().alpha(1f).translationY(0f).setStartDelay(280).setDuration(360).setInterpolator(DecelerateInterpolator(2f)).start()
+            hint.animate().alpha(1f).setStartDelay(520).setDuration(320).start()
+            postDelayed({ if (isAttachedToWindow) settleTo(minimized = false) }, 200L)      // the sheet springs up last
         }
     }
 
     fun close(after: () -> Unit) {
         settle?.cancel()
         sheet.animate().translationY(sheetH.toFloat()).setDuration(220).setInterpolator(DecelerateInterpolator()).start()
+        floater.animate().scaleX(0.94f).scaleY(0.94f).setDuration(240).setInterpolator(DecelerateInterpolator()).start()
         animate().alpha(0f).setDuration(240).withEndAction { after() }.start()
     }
 
@@ -363,6 +391,9 @@ internal class BuilderStudio(
         private var darkBg = true
         private var anim: ValueAnimator? = null
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        // fireflies get their own paint: a paint's alpha also multiplies a shader, so sharing one made the gradient go
+        // see-through (the page underneath, title and all, showed through the studio) as soon as a firefly had been drawn
+        private val flyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var dirty = true
         private var base: LinearGradient? = null
         private var blobA: RadialGradient? = null
@@ -418,10 +449,10 @@ internal class BuilderStudio(
             val w = width.toFloat(); val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
             if (dirty || base == null) rebuild()
+            paint.alpha = 255
             paint.shader = base; canvas.drawRect(0f, 0f, w, h, paint)
             paint.shader = blobA; canvas.drawRect(0f, 0f, w, h, paint)
             paint.shader = blobB; canvas.drawRect(0f, 0f, w, h, paint)
-            paint.shader = null
             if (!running) return
             val t = SystemClock.uptimeMillis() / 1000f
             // on a dark backdrop the lights are a pale version of the accent; on a pastel one the accent itself, a little deeper
@@ -435,9 +466,9 @@ internal class BuilderStudio(
                 val px = (f.x + sin(t * f.fx + f.ph) * f.ax).mod(1f) * w
                 val py = (rise + cos(t * f.fy + f.ph) * f.ay).mod(1f) * h
                 val r = f.r * resources.displayMetrics.density / 2f * (0.8f + 0.4f * pulse)
-                paint.color = ColorUtils.setAlphaComponent(c, a / 5); canvas.drawCircle(px, py, r * 3.2f, paint)
-                paint.color = ColorUtils.setAlphaComponent(c, a / 2); canvas.drawCircle(px, py, r * 1.7f, paint)
-                paint.color = ColorUtils.setAlphaComponent(c, a); canvas.drawCircle(px, py, r, paint)
+                flyPaint.color = ColorUtils.setAlphaComponent(c, a / 5); canvas.drawCircle(px, py, r * 3.2f, flyPaint)
+                flyPaint.color = ColorUtils.setAlphaComponent(c, a / 2); canvas.drawCircle(px, py, r * 1.7f, flyPaint)
+                flyPaint.color = ColorUtils.setAlphaComponent(c, a); canvas.drawCircle(px, py, r, flyPaint)
             }
             postInvalidateOnAnimation()
         }

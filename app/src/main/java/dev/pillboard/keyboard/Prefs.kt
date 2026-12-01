@@ -70,6 +70,8 @@ object Prefs {
 
     /** Typing-stat counters: all-time and daily ("st_") and weekly ("stw_"). Never part of a backup. */
     private fun isStatKey(k: String) = k.startsWith("st_") || k.startsWith("stw_")
+    /** The theme builder's unsaved working draft ("cd_"): scratch space, never part of a backup. */
+    private fun isDraftKey(k: String) = k.startsWith("cd_")
     /** Every stored key (used to prune old stat counters). */
     fun keys(c: Context): Set<String> = sp(c).all.keys.toSet()
 
@@ -77,7 +79,7 @@ object Prefs {
     fun exportJson(c: Context): String {
         val out = org.json.JSONObject()
         for ((k, v) in sp(c).all) {
-            if (isStatKey(k)) continue
+            if (isStatKey(k) || isDraftKey(k)) continue
             val (t, value) = when (v) {
                 is Boolean -> "b" to v
                 is Int -> "i" to v
@@ -97,7 +99,7 @@ object Prefs {
         val e = sp(c).edit()
         var n = 0
         for (k in o.keys()) {
-            if (isStatKey(k)) continue      // old backups may still hold weekly counters: never restore them
+            if (isStatKey(k) || isDraftKey(k)) continue      // old backups may still hold weekly counters: never restore them
             if (k == CustomTheme.REV) continue      // a counter of this install: a backed-up value could equal the one the keyboard already built
             val item = o.optJSONObject(k) ?: continue
             when (item.optString("t")) {

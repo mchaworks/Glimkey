@@ -113,13 +113,19 @@ class CustomTheme(
         )
     }
 
-    fun save(c: Context) {
-        Prefs.setStr(c, K_NAME, name); Prefs.setStr(c, K_SKIN, skin.name.lowercase())
-        Prefs.setStr(c, K_FONT, font.id); Prefs.setStr(c, K_FEEL, feel.id)
-        Prefs.setInt(c, K_KEY_R, keyR); Prefs.setInt(c, K_KEY_GAP, keyGap); Prefs.setInt(c, K_SHELL_R, shellR)
-        Prefs.setInt(c, K_STRIP_R, stripR); Prefs.setInt(c, K_POPUP_R, popupR)
-        ColorSlot.values().forEach { Prefs.setInt(c, it.key, colors[it.ordinal]) }
-        bump(c)
+    /** Writes this theme as the live Custom theme (the one the keyboard uses) and makes the keyboard rebuild. */
+    fun save(c: Context) { write(c, draft = false); bump(c) }
+
+    /** Writes this theme as the builder's working draft. The keyboard never reads it, so nothing changes until it is applied. */
+    fun saveDraft(c: Context) = write(c, draft = true)
+
+    private fun write(c: Context, draft: Boolean) {
+        fun k(key: String) = if (draft) draftKey(key) else key
+        Prefs.setStr(c, k(K_NAME), name); Prefs.setStr(c, k(K_SKIN), skin.name.lowercase())
+        Prefs.setStr(c, k(K_FONT), font.id); Prefs.setStr(c, k(K_FEEL), feel.id)
+        Prefs.setInt(c, k(K_KEY_R), keyR); Prefs.setInt(c, k(K_KEY_GAP), keyGap); Prefs.setInt(c, k(K_SHELL_R), shellR)
+        Prefs.setInt(c, k(K_STRIP_R), stripR); Prefs.setInt(c, k(K_POPUP_R), popupR)
+        ColorSlot.values().forEach { Prefs.setInt(c, k(it.key), colors[it.ordinal]) }
     }
 
     /** Share code: "GKT1-" + deflated compact JSON, URL-safe base64. */
@@ -155,6 +161,20 @@ class CustomTheme(
             ColorSlot.values().map { it.key }
         /** How many themes the library keeps. */
         const val MAX_SAVED = 12
+
+        // ---- the builder's working draft: edited freely, never read by the keyboard until it is applied or saved ----
+        /** The draft's twin of a theme preference key ("ct_c_bg" -> "cd_c_bg"). */
+        fun draftKey(key: String) = "cd_" + key.removePrefix("ct_")
+        /** True while the draft holds changes that are in neither the library nor the live Custom theme. */
+        const val DRAFT_DIRTY = "cd_dirty"
+        val DRAFT_KEYS: List<String> = KEYS.map { draftKey(it) } + DRAFT_DIRTY
+        fun hasDraft(c: Context) = Prefs.has(c, draftKey(K_SKIN))
+        fun isDirty(c: Context) = hasDraft(c) && Prefs.bool(c, DRAFT_DIRTY, false)
+        fun markDirty(c: Context, on: Boolean = true) = Prefs.setBool(c, DRAFT_DIRTY, on)
+        /** Opens the builder: resumes the draft, or starts one as a copy of the live Custom theme. */
+        fun startDraft(c: Context) { if (!hasDraft(c)) { load(c).saveDraft(c); markDirty(c, false) } }
+        fun discardDraft(c: Context) = Prefs.remove(c, DRAFT_KEYS)
+        fun loadDraft(c: Context): CustomTheme = load(c, draft = true)
 
         private fun opaque(c: Int) = c or 0xFF000000.toInt()
         private fun inkOn(c: Int): Int {
@@ -205,18 +225,19 @@ class CustomTheme(
             0xFFEFE5CE.toInt(), 0x442A2622, 0xFF5A4630.toInt(), 0x2E6C8FB8,
         ))
 
-        fun load(c: Context): CustomTheme {
+        fun load(c: Context, draft: Boolean = false): CustomTheme {
+            fun k(key: String) = if (draft) draftKey(key) else key
             val d = DEFAULT
             val slots = ColorSlot.values()
             return CustomTheme(
-                name = cleanName(Prefs.str(c, K_NAME, d.name)),
-                skin = skinOf(Prefs.str(c, K_SKIN, "paper")),
-                font = CustomFont.of(Prefs.str(c, K_FONT, d.font.id)),
-                feel = KeyFeel.of(Prefs.str(c, K_FEEL, "auto")),
-                keyR = Prefs.int(c, K_KEY_R, d.keyR).coerceIn(2, 20), keyGap = Prefs.int(c, K_KEY_GAP, d.keyGap).coerceIn(2, 6),
-                shellR = Prefs.int(c, K_SHELL_R, d.shellR).coerceIn(0, 36), stripR = Prefs.int(c, K_STRIP_R, d.stripR).coerceIn(0, 28),
-                popupR = Prefs.int(c, K_POPUP_R, d.popupR).coerceIn(0, 28),
-                colors = IntArray(slots.size) { Prefs.int(c, slots[it].key, d.colors[it]) },
+                name = cleanName(Prefs.str(c, k(K_NAME), d.name)),
+                skin = skinOf(Prefs.str(c, k(K_SKIN), "paper")),
+                font = CustomFont.of(Prefs.str(c, k(K_FONT), d.font.id)),
+                feel = KeyFeel.of(Prefs.str(c, k(K_FEEL), "auto")),
+                keyR = Prefs.int(c, k(K_KEY_R), d.keyR).coerceIn(2, 20), keyGap = Prefs.int(c, k(K_KEY_GAP), d.keyGap).coerceIn(2, 6),
+                shellR = Prefs.int(c, k(K_SHELL_R), d.shellR).coerceIn(0, 36), stripR = Prefs.int(c, k(K_STRIP_R), d.stripR).coerceIn(0, 28),
+                popupR = Prefs.int(c, k(K_POPUP_R), d.popupR).coerceIn(0, 28),
+                colors = IntArray(slots.size) { Prefs.int(c, k(slots[it].key), d.colors[it]) },
             )
         }
 

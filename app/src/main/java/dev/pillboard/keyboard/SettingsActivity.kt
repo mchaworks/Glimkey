@@ -56,10 +56,10 @@ class SettingsActivity : Activity() {
 
     /** 0 = Home, 1 = a page, 2 = a sub-page; going deeper arrives from the right. */
     private fun depth(p: Page): Int = when { p == Page.HOME -> 0; p.parent == null -> 1; p.parent?.parent == null -> 2; else -> 3 }
-    private fun isPreviewPage(p: Page) = p.parent == Page.APPEARANCE || p == Page.LAYOUT || p == Page.LOOK_BUILDER
+    private fun isPreviewPage(p: Page) = p.parent == Page.APPEARANCE || p == Page.LAYOUT
     private fun up() = go(page.parent ?: Page.HOME)
-    /** True while the theme builder is on screen: the studio floats over whatever page opened it. */
-    private fun building() = studio != null || page == Page.LOOK_BUILDER
+    /** True while the studio is on screen: it floats over the Build your own page. */
+    private fun building() = studio != null
 
     /** Single source of truth: pages and search both render from this list. */
     private class Item(val page: Page, val title: String, val keys: String, val group: String = "", val visible: () -> Boolean = { true }, val make: () -> View)
@@ -192,7 +192,7 @@ class SettingsActivity : Activity() {
                     onDeleteSaved = { confirmDeleteSaved(it) },
                 ) { refreshPreview(); renderBody() }
             },
-            Item(Page.LOOK_THEME, "Build your own keyboard", "custom theme builder create make own design skin share code import", group = "Custom") { pageLink(Page.LOOK_BUILDER) },
+            Item(Page.LOOK_THEME, "Build your own keyboard", "custom theme builder studio create make own design skin font motion color colour shape radius save name share code import", group = "Custom") { pageLink(Page.LOOK_BUILDER) },
             Item(Page.LOOK_THEME, "Import from code", "import paste code gkt theme friend share", group = "Custom") {
                 ui.action("Import from code", "Paste a theme code. It is added to your themes") { importTheme() }
             },
@@ -402,7 +402,7 @@ class SettingsActivity : Activity() {
     // ---- Build your own keyboard: four sub-pages (Look, Colors, Shape, Save) you swipe between ----
     private val builderTabs = listOf("Look", "Colors", "Shape", "Save")
     private var builderTab = 0
-    private val builderNotes = mapOf("Save" to "Saved themes sit with the others under Theme. Tap the small share button on one to send its code.")
+    private val builderNotes = mapOf("Save" to "Nothing changes on your keyboard until you tap Use this theme. Saved themes sit with the others under Theme. Tap the small share button on one to send its code.")
 
     private val builderItems: List<Item> by lazy {
         listOf(
@@ -410,40 +410,40 @@ class SettingsActivity : Activity() {
                 ui.value("Start from", "Pick a theme") { pickBase() }
             },
             Item(Page.LOOK_BUILDER, "Skin", "material keycap look paper terminal mechanical clay pixel lcd flat", group = "Look") {
-                ui.value("Skin", CustomTheme.load(this).skin.shortLabel) { pickSkin() }
+                ui.value("Skin", CustomTheme.loadDraft(this).skin.shortLabel) { pickSkin() }
             },
             Item(Page.LOOK_BUILDER, "Font", "typeface serif mono pixel condensed rounded text", group = "Look") {
-                ui.value("Font", CustomTheme.load(this).font.label) { pickFont() }
+                ui.value("Font", CustomTheme.loadDraft(this).font.label) { pickFont() }
             },
             Item(Page.LOOK_BUILDER, "Motion", "animation spring soft bouncy instant press feel", group = "Look") {
-                ui.segmentRow("Motion", CustomTheme.K_FEEL, "auto", KeyFeel.values().map { it.id to it.label }) { customChanged() }
+                ui.segmentRow("Motion", CustomTheme.draftKey(CustomTheme.K_FEEL), "auto", KeyFeel.values().map { it.id to it.label }) { customChanged() }
             },
         ) + ColorSlot.values().map { slot ->
-            Item(Page.LOOK_BUILDER, slot.title, "color colour ${slot.sub.lowercase()}", group = "Colors", visible = { slot.usedBy(CustomTheme.load(this).skin) }) {
-                ui.colorRow(slot.title, slot.sub, CustomTheme.load(this).color(slot)) { pickColor(slot) }
+            Item(Page.LOOK_BUILDER, slot.title, "color colour ${slot.sub.lowercase()}", group = "Colors", visible = { slot.usedBy(CustomTheme.loadDraft(this).skin) }) {
+                ui.colorRow(slot.title, slot.sub, CustomTheme.loadDraft(this).color(slot)) { pickColor(slot) }
             }
         } + listOf(
             Item(Page.LOOK_BUILDER, "Key shape", "radius corner round square", group = "Shape") {
-                ui.slider("Key shape", 2, 20, CustomTheme.K_KEY_R, 7, listOf("Square" to 2, "Standard" to 7, "Round" to 18)) { customChanged() }
+                ui.slider("Key shape", 2, 20, CustomTheme.draftKey(CustomTheme.K_KEY_R), 7, listOf("Square" to 2, "Standard" to 7, "Round" to 18)) { customChanged() }
             },
             Item(Page.LOOK_BUILDER, "Key spacing", "gap margin tight", group = "Shape") {
-                ui.slider("Key spacing", 2, 6, CustomTheme.K_KEY_GAP, 4, listOf("Tight" to 2, "Standard" to 4, "Roomy" to 5)) { customChanged() }
+                ui.slider("Key spacing", 2, 6, CustomTheme.draftKey(CustomTheme.K_KEY_GAP), 4, listOf("Tight" to 2, "Standard" to 4, "Roomy" to 5)) { customChanged() }
             },
             Item(Page.LOOK_BUILDER, "Shell corners", "case container radius round square", group = "Shape") {
-                ui.slider("Shell corners", 0, 36, CustomTheme.K_SHELL_R, 14, listOf("Square" to 0, "Standard" to 14, "Round" to 30)) { customChanged() }
+                ui.slider("Shell corners", 0, 36, CustomTheme.draftKey(CustomTheme.K_SHELL_R), 14, listOf("Square" to 0, "Standard" to 14, "Round" to 30)) { customChanged() }
             },
             Item(Page.LOOK_BUILDER, "Word bar corners", "strip suggestions radius", group = "Shape") {
-                ui.slider("Word bar corners", 0, 28, CustomTheme.K_STRIP_R, 6, listOf("Square" to 0, "Standard" to 6, "Round" to 20)) { customChanged() }
+                ui.slider("Word bar corners", 0, 28, CustomTheme.draftKey(CustomTheme.K_STRIP_R), 6, listOf("Square" to 0, "Standard" to 6, "Round" to 20)) { customChanged() }
             },
             Item(Page.LOOK_BUILDER, "Popup corners", "preview bubble menu radius", group = "Shape") {
-                ui.slider("Popup corners", 0, 28, CustomTheme.K_POPUP_R, 8, listOf("Square" to 0, "Standard" to 8, "Round" to 20)) { customChanged() }
+                ui.slider("Popup corners", 0, 28, CustomTheme.draftKey(CustomTheme.K_POPUP_R), 8, listOf("Square" to 0, "Standard" to 8, "Round" to 20)) { customChanged() }
             },
             Item(Page.LOOK_BUILDER, "Use this theme", "custom active apply select use", group = "Save") {
-                if (KbTheme.current(this) == KbTheme.CUSTOM) ui.info("Keyboard theme", "Custom · in use")
-                else ui.action("Use this theme", "Make Custom the theme of your keyboard") { useCustom(); renderBody(animate = true) }
+                if (draftInUse()) ui.info("Keyboard theme", "Custom · in use")
+                else ui.action("Use this theme", "Apply this look to your keyboard") { applyDraft(); renderBody(animate = true) }
             },
             Item(Page.LOOK_BUILDER, "Name", "name title label", group = "Save") {
-                ui.value("Name", CustomTheme.load(this).name) { editCustomName() }
+                ui.value("Name", CustomTheme.loadDraft(this).name) { editCustomName() }
             },
             Item(Page.LOOK_BUILDER, "Save theme", "save keep library store", group = "Save") {
                 ui.action("Save theme", "Keep a copy under Theme, ready to share") { saveTheme() }
@@ -456,6 +456,7 @@ class SettingsActivity : Activity() {
 
     /** The builder body: a tab strip over pages that slide left and right; the keyboard preview stays pinned above. */
     private fun builderPager(into: LinearLayout = body, stripInto: ViewGroup? = null) {
+        CustomTheme.startDraft(this)      // the builder always edits a draft, never the theme the keyboard is using
         fun pageOf(group: String): View = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             val rows = items.filter { it.page == Page.LOOK_BUILDER && it.group == group && it.visible() }
@@ -475,21 +476,39 @@ class SettingsActivity : Activity() {
     }
 
     // ---- studio mode: the keyboard floats over a backdrop that follows the theme, the controls sit in a bottom sheet ----
-    private fun openStudio() {
+    private fun openStudio(from: View? = null) {
         if (studio != null) return
+        CustomTheme.startDraft(this)
         val s = BuilderStudio(this, ui, onEditSlot = { pickColor(it) }, onDone = { closeStudio() })
         studio = s
         menuRoot.addView(s, FrameLayout.LayoutParams(-1, -1))
         s.setInsets(insetTop, insetBottom)
         previewHolder = s.keyboardHolder
-        s.refresh(CustomTheme.load(this), animate = false)
+        s.refresh(CustomTheme.loadDraft(this), animate = false)
         buildPreview()
         buildStudioSheet()
-        s.open()
+        // the studio blooms out of the button that opened it
+        val at = IntArray(2)
+        if (from != null) { from.getLocationOnScreen(at); s.open(at[0] + from.width / 2, at[1] + from.height / 2) } else s.open()
     }
 
+    /** Done / Back: asks first when the draft holds changes that are not saved or in use, since leaving drops them. */
     private fun closeStudio() {
+        if (studio == null || studioClosing) return
+        if (!CustomTheme.isDirty(this)) { finishStudio(); return }
+        val d = ui.dialog("Unsaved changes")
+            .setMessage("This theme is not saved and your keyboard is not using it. Save it to your themes, or discard the changes.")
+            .setPositiveButton("Save") { _, _ -> saveTheme { finishStudio() } }
+            .setNegativeButton("Discard") { _, _ -> finishStudio() }
+            .setNeutralButton("Keep editing", null)
+            .create()
+        d.setOnShowListener { ui.tint(d) }
+        d.show()
+    }
+
+    private fun finishStudio() {
         val s = studio ?: return
+        CustomTheme.discardDraft(this)
         studioClosing = true
         s.close {
             studioClosing = false
@@ -517,18 +536,20 @@ class SettingsActivity : Activity() {
         builderPager(into = s.sheetBody, stripInto = s.stripHost)
     }
 
-    private fun saveTheme() {
-        val t = CustomTheme.load(this)
+    /** Saves the draft to the library (it does not touch the theme the keyboard uses); [then] runs once it is saved. */
+    private fun saveTheme(then: (() -> Unit)? = null) {
+        val t = CustomTheme.loadDraft(this)
         val same = CustomTheme.savedNamed(this, t.name)
+        val commit = { commitSave(t); CustomTheme.markDirty(this, false); then?.invoke(); Unit }
         when {
-            same != null && same.toCode() == t.toCode() -> toast("Already saved \u201C${t.name}\u201D")
+            same != null && same.toCode() == t.toCode() -> { toast("Already saved \u201C${t.name}\u201D"); CustomTheme.markDirty(this, false); then?.invoke() }
             same != null -> confirmSave(
                 "Replace \u201C${t.name}\u201D?",
-                "A saved theme with this name already exists. Change the name first (Save > Name) to keep both.", "Replace", t,
+                "A saved theme with this name already exists. Change the name first (Save > Name) to keep both.", "Replace", t, commit,
             )
             else -> CustomTheme.wouldDrop(this, t.name)?.let {
-                confirmSave("Library is full", "You can keep ${CustomTheme.MAX_SAVED} themes. Saving removes the oldest one, \u201C${it.name}\u201D.", "Save", t)
-            } ?: commitSave(t)
+                confirmSave("Library is full", "You can keep ${CustomTheme.MAX_SAVED} themes. Saving removes the oldest one, \u201C${it.name}\u201D.", "Save", t, commit)
+            } ?: commit()
         }
     }
 
@@ -556,7 +577,7 @@ class SettingsActivity : Activity() {
     /** Tapping a saved theme makes it the Custom theme; asks first when that would drop changes that were never saved. */
     private fun useSaved(t: CustomTheme) {
         val work = CustomTheme.load(this)
-        val replace = { t.save(this); useCustom(); renderBody(animate = true) }
+        val replace = { t.save(this); if (!CustomTheme.isDirty(this)) CustomTheme.discardDraft(this); useCustom(); renderBody(animate = true) }
         if (!Prefs.has(this, CustomTheme.K_SKIN) || CustomTheme.saved(this).any { it.toCode() == work.toCode() }) replace()
         else {
             val d = ui.dialog("Replace your Custom theme?")
@@ -586,12 +607,23 @@ class SettingsActivity : Activity() {
         Prefs.setStr(this, KbTheme.PREF, KbTheme.CUSTOM.id); CustomTheme.bump(this); refreshPreview()
     }
 
-    /** A builder option changed (its own sliders write the preference): rebuild the keyboard and the preview. */
-    private fun customChanged() { CustomTheme.bump(this); refreshPreview() }
+    /** "Use this theme": the draft becomes the Custom theme and the keyboard switches to it. The only way a draft reaches the keyboard. */
+    private fun applyDraft() {
+        CustomTheme.loadDraft(this).save(this)
+        CustomTheme.markDirty(this, false)      // the Custom theme holds it now, nothing is lost by leaving
+        useCustom()
+    }
+
+    /** True when the keyboard is using Custom and it is exactly what the builder shows. */
+    private fun draftInUse() =
+        KbTheme.current(this) == KbTheme.CUSTOM && CustomTheme.load(this).toCode() == CustomTheme.loadDraft(this).toCode()
+
+    /** A builder option changed (its own sliders write the draft's preference): redraw the preview only. The keyboard is not touched. */
+    private fun customChanged() { CustomTheme.markDirty(this); refreshPreview() }
 
     private fun editCustomName() {
         val input = EditText(this).apply {
-            setText(CustomTheme.load(this@SettingsActivity).name); setSingleLine(); setSelectAllOnFocus(true)
+            setText(CustomTheme.loadDraft(this@SettingsActivity).name); setSingleLine(); setSelectAllOnFocus(true)
             setTextColor(ui.onSurface); setHintTextColor(ui.onSurfaceVar); textSize = 17f
             setPadding(16.dp, 12.dp, 16.dp, 12.dp)
             background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 16.dp.toFloat(); setColor(ui.inputBg) }
@@ -600,7 +632,7 @@ class SettingsActivity : Activity() {
         val wrap = FrameLayout(this).apply { setPadding(20.dp, 8.dp, 20.dp, 0); addView(input, FrameLayout.LayoutParams(-1, -2)) }
         ui.tint(ui.dialog("Name").setView(wrap)
             .setPositiveButton("Save") { _, _ ->
-                Prefs.setStr(this, CustomTheme.K_NAME, input.text.toString().trim().ifEmpty { "My keyboard" }); customChanged(); renderBody(animate = true)
+                Prefs.setStr(this, CustomTheme.draftKey(CustomTheme.K_NAME), input.text.toString().trim().ifEmpty { "My keyboard" }); customChanged(); renderBody(animate = true)
             }
             .setNegativeButton("Cancel", null).show())
     }
@@ -608,22 +640,22 @@ class SettingsActivity : Activity() {
     private fun pickSkin() {
         val skins = KeySkin.values()
         ui.tint(ui.dialog("Skin")
-            .setSingleChoiceItems(skins.map { it.label }.toTypedArray(), skins.indexOf(CustomTheme.load(this).skin)) { d, i ->
-                Prefs.setStr(this, CustomTheme.K_SKIN, skins[i].name.lowercase()); d.dismiss(); customChanged(); renderBody(animate = true)
+            .setSingleChoiceItems(skins.map { it.label }.toTypedArray(), skins.indexOf(CustomTheme.loadDraft(this).skin)) { d, i ->
+                Prefs.setStr(this, CustomTheme.draftKey(CustomTheme.K_SKIN), skins[i].name.lowercase()); d.dismiss(); customChanged(); renderBody(animate = true)
             }.setNegativeButton("Cancel", null).show())
     }
 
     private fun pickFont() {
         val fonts = CustomFont.values()
         ui.tint(ui.dialog("Font")
-            .setSingleChoiceItems(fonts.map { it.label }.toTypedArray(), fonts.indexOf(CustomTheme.load(this).font)) { d, i ->
-                Prefs.setStr(this, CustomTheme.K_FONT, fonts[i].id); d.dismiss(); customChanged(); renderBody(animate = true)
+            .setSingleChoiceItems(fonts.map { it.label }.toTypedArray(), fonts.indexOf(CustomTheme.loadDraft(this).font)) { d, i ->
+                Prefs.setStr(this, CustomTheme.draftKey(CustomTheme.K_FONT), fonts[i].id); d.dismiss(); customChanged(); renderBody(animate = true)
             }.setNegativeButton("Cancel", null).show())
     }
 
     private fun pickColor(slot: ColorSlot) {
-        ui.colorDialog(slot.title, CustomTheme.load(this).color(slot), slot.alpha, onClose = { if (building()) renderBody(animate = true) }) { c ->
-            Prefs.setInt(this, slot.key, c); customChanged()
+        ui.colorDialog(slot.title, CustomTheme.loadDraft(this).color(slot), slot.alpha, onClose = { if (building()) renderBody(animate = true) }) { c ->
+            Prefs.setInt(this, CustomTheme.draftKey(slot.key), c); customChanged()
         }
     }
 
@@ -632,12 +664,12 @@ class SettingsActivity : Activity() {
         ui.tint(ui.dialog("Start from")
             .setItems(ths.map { it.label }.toTypedArray()) { _, i ->
                 val apply = {
-                    CustomTheme.fromTheme(this, ths[i]).save(this); useCustom(); renderBody(animate = true)
+                    CustomTheme.fromTheme(this, ths[i]).saveDraft(this); CustomTheme.markDirty(this); refreshPreview(); renderBody(animate = true)
                 }
-                if (!Prefs.has(this, CustomTheme.K_SKIN)) apply()
+                if (!CustomTheme.isDirty(this)) apply()
                 else {
-                    val d = ui.dialog("Replace your theme?")
-                        .setMessage("Your custom theme becomes a copy of ${ths[i].label}. Copy its code first if you want to keep it.")
+                    val d = ui.dialog("Replace your changes?")
+                        .setMessage("What you are building becomes a copy of ${ths[i].label}. Save it first if you want to keep it.")
                         .setPositiveButton("Replace") { _, _ -> apply() }
                         .setNegativeButton("Cancel", null).create()
                     d.setOnShowListener { ui.tint(d, destructive = true) }
@@ -992,7 +1024,7 @@ class SettingsActivity : Activity() {
         super.onCreate(savedInstanceState)
         ui = SettingsUi(this)
         motion = SettingsMotion(this)
-        page = savedInstanceState?.getString("page")?.let { runCatching { Page.valueOf(it) }.getOrNull() }?.let { if (it == Page.LOOK_BUILDER) Page.LOOK_THEME else it } ?: Page.HOME
+        page = savedInstanceState?.getString("page")?.let { runCatching { Page.valueOf(it) }.getOrNull() }?: Page.HOME
 
         top = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1232,7 +1264,6 @@ class SettingsActivity : Activity() {
      * also opens the new page out of the row that was tapped ([from]); going back folds the old page into that row.
      */
     private fun go(p: Page, from: View? = null) {
-        if (p == Page.LOOK_BUILDER) { openStudio(); return }      // Build your own IS the studio: no page in between
         val leaving = page
         val forward = depth(p) > depth(leaving)
         pageDir = if (forward) BlurDir.LEFT else BlurDir.RIGHT
@@ -1353,7 +1384,7 @@ class SettingsActivity : Activity() {
             page == Page.HOME && query.isNotBlank() -> searchResults()
             page == Page.HOME -> home()
             page == Page.APPEARANCE -> appearanceHub()
-            page == Page.LOOK_BUILDER -> builderPager()
+            page == Page.LOOK_BUILDER -> builderIntro()
             page == Page.UPDATE -> updatePage()
             page == Page.ABOUT -> {
                 body.addView(ui.section("Project"))
@@ -1376,10 +1407,64 @@ class SettingsActivity : Activity() {
         }
     }
 
+    /**
+     * Build your own: a page like any other (same cards, same page transition, same springs). An intro with a live miniature
+     * that floats, a short map of what the studio holds, and the way in. The studio itself opens over this page.
+     */
+    private fun builderIntro() {
+        val resume = CustomTheme.isDirty(this)
+        val spec = if (resume) CustomTheme.loadDraft(this) else CustomTheme.load(this)
+        val swatch = ThemeSwatch(this, KbTheme.CUSTOM, spec)
+        // the miniature drifts a few dp, like the keyboard in the studio; it stops when the page leaves
+        if (animationsOn(this)) {
+            val bob = android.animation.ValueAnimator.ofFloat(0f, (2 * Math.PI).toFloat()).apply {
+                duration = 5600; repeatCount = android.animation.ValueAnimator.INFINITE
+                interpolator = android.view.animation.LinearInterpolator()
+                addUpdateListener { swatch.translationY = Math.sin((it.animatedValue as Float).toDouble()).toFloat() * 3.dp }
+            }
+            swatch.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) { bob.start() }
+                override fun onViewDetachedFromWindow(v: View) { bob.cancel() }
+            })
+        }
+        val stage = FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 16.dp.toFloat(); setColor(ui.inputBg) }
+            setPadding(28.dp, 22.dp, 28.dp, 22.dp)
+            addView(swatch, FrameLayout.LayoutParams(-1, 96.dp))
+        }
+        body.addView(ui.card(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(stage, LinearLayout.LayoutParams(-1, -2))
+            addView(BlurTextView(context).apply {
+                text = if (resume) "Pick up where you left off" else "Make a keyboard that is yours"
+                textSize = 20f; setTextColor(ui.onSurface)
+                ResourcesCompat.getFont(context, R.font.gsr_medium)?.let { typeface = it }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 18.dp })
+            addView(android.widget.TextView(context).apply {
+                text = if (resume) "Your unsaved changes are still here. Your keyboard keeps its theme until you tap Use this theme."
+                    else "Pick a skin, mix the colors, shape the keys. Your keyboard keeps its theme until you tap Use this theme."
+                textSize = 14f; setTextColor(ui.onSurfaceVar); setLineSpacing(0f, 1.1f)
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 6.dp })
+            val openBtn = arrayOfNulls<View>(1)
+            openBtn[0] = ui.button(if (resume) "Continue editing" else "Open studio", true) { openStudio(openBtn[0]) }
+            addView(openBtn[0], LinearLayout.LayoutParams(-1, Metrics.BUTTON_H.dp).apply { topMargin = 18.dp })
+            addView(ui.button("Import from code", false) { importTheme() },
+                LinearLayout.LayoutParams(-1, Metrics.BUTTON_H.dp).apply { topMargin = 8.dp })
+        }), ui.lp())
+        body.addView(ui.section("In the studio"))
+        body.addView(ui.box(listOf(
+            ui.info("Look", "Skin, font, motion"),
+            ui.info("Colors", "${ColorSlot.values().size} colors"),
+            ui.info("Shape", "Corners and spacing"),
+            ui.info("Save", "Use, name, share"),
+        )), ui.lp())
+        body.addView(ui.note("Tap a key on the floating keyboard to change its color. Drag the sheet down to see the keyboard on its own."))
+    }
+
     private fun searchResults() {
         val q = query.trim().lowercase()
         val hits = items.filter {
-            it.visible() &&
+            it.visible() && it.page != Page.LOOK_BUILDER &&      // the builder's options live in the studio, not in a result list
                 (it.title.lowercase().contains(q) || it.keys.contains(q) || it.group.lowercase().contains(q) || it.page.label.lowercase().contains(q))
         }
         if (hits.isEmpty()) {
@@ -1638,15 +1723,18 @@ class SettingsActivity : Activity() {
     }
 
     private fun confirmResetPage() {
-        val pg = if (building()) Page.LOOK_BUILDER else page      // in the studio the page underneath is Theme & mode: never reset that one
+        val pg = if (building()) Page.LOOK_BUILDER else page      // in the studio the builder options are reset; the page underneath is only the intro
         var keys = pageKeys[pg] ?: return
         // the Keys page shows the key shape / spacing of the theme in use, so it resets the custom theme's only while that one is in use
         if (pg == Page.LOOK_KEYS && KbTheme.current(this) == KbTheme.CUSTOM) keys = keys + listOf(CustomTheme.K_KEY_R, CustomTheme.K_KEY_GAP)
-        val touchesCustom = pg == Page.LOOK_BUILDER || CustomTheme.K_KEY_R in keys
+        val builder = pg == Page.LOOK_BUILDER
+        val touchesCustom = !builder && CustomTheme.K_KEY_R in keys
         val d = ui.dialog(if (pg == Page.LOOK_BUILDER) "Reset theme?" else "Reset ${pg.label}?")
             .setMessage("Only the options on this page return to their defaults.")
             .setPositiveButton("Reset") { _, _ ->
-                Prefs.remove(this, keys)
+                if (builder) {      // back to the starter look, in the draft only: the keyboard keeps the theme it has
+                    CustomTheme.discardDraft(this); CustomTheme.loadDraft(this).saveDraft(this); CustomTheme.markDirty(this)
+                } else Prefs.remove(this, keys)
                 if (touchesCustom) CustomTheme.bump(this)      // the keyboard rebuilds on a new revision
                 if (studio != null) { refreshPreview(); renderBody(animate = true) } else recreate()      // the studio just shows the starter look
             }
@@ -1683,7 +1771,7 @@ class SettingsActivity : Activity() {
     }
 
     // ---- live preview: same KeyView + KbTokens as the real keyboard, 60% scale, mirrors number row / emoji key / strip button ----
-    private fun refreshPreview() { studio?.refresh(CustomTheme.load(this)); if (previewHolder != null) buildPreview() }
+    private fun refreshPreview() { studio?.refresh(CustomTheme.loadDraft(this)); if (previewHolder != null) buildPreview() }
 
     private fun buildPreview() {
         val holder = previewHolder ?: return
@@ -1691,10 +1779,12 @@ class SettingsActivity : Activity() {
         val before = ArrayList<KeyView>().also { collectKeys(holder, it) }.map { it.visualW to it.visualH }
         // while building, the preview shows the custom theme even if another one is in use
         val th = if (building()) KbTheme.CUSTOM else KbTheme.current(this)
-        val t = KbTokens(this, th)
+        // ...and it shows the draft, so what is being built never leaks into the keyboard that is in use
+        val draft = if (building()) CustomTheme.loadDraft(this) else null
+        val t = KbTokens(this, th, draft)
         val scale = if (studio != null) 0.92f else 0.6f        // the studio keyboard floats big; the pinned one is a miniature
         val h = (Prefs.int(this, "key_h", 50).dp * scale).toInt()
-        val g = (Prefs.keyGap(this, th).dp * scale).toInt()
+        val g = ((draft?.keyGap ?: Prefs.keyGap(this, th)).dp * scale).toInt()
         holder.removeAllViews()
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
