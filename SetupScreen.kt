@@ -36,8 +36,8 @@ import kotlin.math.min
 
 /**
  * First-run setup, a full-screen layer over the settings Home: Welcome, Username, Turn the keyboard on, All set.
- * An aurora backdrop glides to a new layout on every step, each page's pieces spring in one after another, the username
- * becomes keycaps that pop in as you type, and the last step ends in a drawn checkmark and a burst of confetti.
+ * A quiet aurora backdrop glides to a new layout on every step, each page's pieces spring in one after another, the username
+ * becomes keycaps that pop in as you type, and the last step ends in a Glimkey card with your @name on it.
  * See [Profile] for what the username does.
  */
 internal class SetupScreen(
@@ -70,7 +70,6 @@ internal class SetupScreen(
     private val bar = LinearLayout(act)
     private val backBtn: MaterialButton = ui.button("Back", false) { goBack() }
     private val next: MaterialButton = ui.button("Get started", true) { goNext() }
-    private val confetti = SetupConfetti(act, intArrayOf(ui.primary, ui.tertiary, ui.secondaryContainer, ColorUtils.blendARGB(ui.primary, android.graphics.Color.WHITE, 0.4f)))
     private var page: View? = null
 
     // username page
@@ -94,7 +93,7 @@ internal class SetupScreen(
     private var kbActive = false
 
     // done page
-    private var checkView: CheckView? = null
+    private var cardView: GlimkeyCardView? = null
 
     init {
         isClickable = true                      // the layer swallows touches meant for the settings under it
@@ -119,7 +118,6 @@ internal class SetupScreen(
         bar.alpha = 0f
         addView(bar, LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(20.dp, 0, 20.dp, 0) })
 
-        addView(confetti, LayoutParams(-1, -1))
         backdrop.moveTo(step.ordinal)
     }
 
@@ -223,14 +221,9 @@ internal class SetupScreen(
             Step.KEYBOARD -> refreshKeyboard()
             Step.DONE -> {
                 Profile.markDone(act)
-                val c = checkView
+                val c = cardView
                 postDelayed({
                     c?.play()
-                    if (c != null) {
-                        val a = IntArray(2); val b = IntArray(2)
-                        c.getLocationInWindow(a); getLocationInWindow(b)
-                        confetti.fire(a[0] - b[0] + c.width / 2f, a[1] - b[1] + c.height / 2f)
-                    }
                     performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
                 }, baseDelay + 420L)
             }
@@ -336,7 +329,7 @@ internal class SetupScreen(
     private fun welcomeBuilt(): Built {
         val col = column()
         val hero = FrameLayout(act).apply { clipChildren = false }
-        hero.addView(OrbitView(act, ui.primary, ui.tertiary, ui.secondaryContainer, ui.hairline), FrameLayout.LayoutParams(-1, -1))
+        hero.addView(OrbitView(act, ui.primary, ui.tertiary, ui.hairline), FrameLayout.LayoutParams(-1, -1))
         val logo = ImageView(act).apply { setImageResource(R.drawable.ic_brand); scaleType = ImageView.ScaleType.FIT_CENTER }
         hero.addView(logo, FrameLayout.LayoutParams(84.dp, 88.dp, Gravity.CENTER))
         breathe(logo)
@@ -599,15 +592,14 @@ internal class SetupScreen(
 
     private fun doneBuilt(): Built {
         val col = column()
-        val check = CheckView(act, ui.primary, ui.onPrimary)
-        checkView = check
-        val hi = txt("You're all set,", 26f, ui.onSurface, true)
-        val name = txt("@" + Profile.name(act), 32f, ui.primary, true).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END }
-        val sub = txt("Glimkey greets you by name now. Type ;usn and a space to drop it into any text, once Snippets is on under Extras.", 15f, ui.onSurfaceVar).apply { setLineSpacing(0f, 1.12f) }
-        col.addView(check, lp(132.dp, 132.dp))
-        col.addView(hi, lp(-1, -2, 22.dp))
-        col.addView(name, lp(-1, -2, 2.dp))
-        col.addView(sub, lp(-1, -2, 14.dp))
-        return Built(scrolling(col), listOf(check, hi, name, sub))
+        val w = min(resources.displayMetrics.widthPixels - 56.dp, 320.dp)
+        val card = GlimkeyCardView(act, Profile.name(act), ui.primary, ui.tertiary, ui.surface, ui.hairline, ui.onSurface, ui.onSurfaceVar, ui.night, bold)
+        cardView = card
+        val hi = txt("You're all set", 28f, ui.onSurface, true)
+        val sub = txt("Type ;usn and a space to drop your name into any text, once Snippets is on under Extras.", 15f, ui.onSurfaceVar).apply { setLineSpacing(0f, 1.12f) }
+        col.addView(card, lp(w, (w / 1.586f).toInt()))
+        col.addView(hi, lp(-1, -2, 28.dp))
+        col.addView(sub, lp(-1, -2, 10.dp))
+        return Built(scrolling(col), listOf(card, hi, sub))
     }
 }
