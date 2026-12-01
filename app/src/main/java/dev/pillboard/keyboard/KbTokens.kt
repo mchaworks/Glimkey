@@ -34,6 +34,8 @@ class KbTokens(ctx0: Context, val theme: KbTheme = KbTheme.current(ctx0)) {
     val isGlass = theme.isGlass
     val skin = theme.skin
     private val p: Palette? = if (isGlass) null else theme.palette(night)
+    /** Monochrome accent (the default): shell and keys are pure neutral greys, with no colour cast from the accent. */
+    private val mono = isGlass && Prefs.isMono(ctx)
     /** The chosen accent's tones (fixed accent only): the shell and keys are tinted by it, so a blue accent no longer sits on a lavender shell. */
     private val seedTri: Triad? = if (!isGlass || Prefs.dynamic(ctx)) null else Triad.fromSeed(Prefs.seedColor(ctx), night, Prefs.accentStyle(ctx))
     /** Face of the theme: null keeps the keyboard's own font (Google Sans Rounded). */
@@ -103,7 +105,8 @@ class KbTokens(ctx0: Context, val theme: KbTheme = KbTheme.current(ctx0)) {
     // ---- color: glass belongs to the shell, keycaps stay solid tonal surfaces ----
     // Light theme: shell sits a notch darker so white keycaps separate from it (validated contrast ~1.24:1).
     val background = p?.bg ?: seedTri?.let {
-        if (night) ColorUtils.blendARGB(0xFF18181C.toInt(), it.pc, 0.16f) else ColorUtils.blendARGB(0xFFDDDFE5.toInt(), it.pc, 0.22f)
+        if (mono) (if (night) 0xFF1B1B1B.toInt() else 0xFFDEDEDE.toInt())
+        else if (night) ColorUtils.blendARGB(0xFF18181C.toInt(), it.pc, 0.16f) else ColorUtils.blendARGB(0xFFDDDFE5.toInt(), it.pc, 0.22f)
     } ?: c(MR.attr.colorSurfaceContainerLow, if (night) 0xFF1C1B1F.toInt() else 0xFFF3EDF7.toInt())
         .let { if (night) tone(it, Color.BLACK, 0.30f) else tone(it, Color.BLACK, 0.05f) }
     // non-glass shells are opaque: they never blur and are drawn by GlassSurfaceDrawable's themed path
@@ -115,10 +118,16 @@ class KbTokens(ctx0: Context, val theme: KbTheme = KbTheme.current(ctx0)) {
     val glassStroke = p?.shellLine ?: ColorUtils.setAlphaComponent(c(MR.attr.colorOutlineVariant, if (night) Color.WHITE else Color.BLACK), if (night) 0x48 else 0x30)
     val glassHighlight = p?.let { ColorUtils.setAlphaComponent(it.keyText, 0x40) } ?: ColorUtils.setAlphaComponent(Color.WHITE, if (night) 0x24 else 0x66)
     /** Liquid Glass keycap opacity (Settings > Appearance > Glass & blur > Key opacity): below 100% the keys are glass too and the blur shows through them. */
-    private val keyAlpha = if (isGlass) Prefs.int(ctx, "key_alpha", 100).coerceIn(30, 100) * 255 / 100 else 255
+    private val keyAlpha = if (isGlass) {
+        val opacity = Prefs.int(ctx, "key_alpha", 100).coerceIn(30, 100)
+        // Settings > Glass & blur > Key blur tint: while the backdrop blur is on, the keys can be more see-through than
+        // Key opacity (never more opaque), the same way the shell has its own tint over the blur.
+        val blurOn = Prefs.bool(ctx, "blur", false) && android.os.Build.VERSION.SDK_INT >= 31
+        (if (blurOn) minOf(opacity, Prefs.int(ctx, "key_tint", 100).coerceIn(30, 100)) else opacity) * 255 / 100
+    } else 255
     val keyDepth: Float = (if (isGlass) Prefs.int(ctx, "key_depth", 0).coerceIn(0, 100) / 100f else 0f).also { keyDepthGlobal = it }
     private fun ka(c: Int) = if (keyAlpha >= 255) c else ColorUtils.setAlphaComponent(c, keyAlpha)
-    private val keyBase = p?.key ?: seedTri?.takeIf { night }?.let { ColorUtils.blendARGB(0xFF3C3C42.toInt(), it.pc, 0.20f) } ?: if (night) tone(c(MR.attr.colorSurfaceContainerHighest, 0xFF36343B.toInt()), Color.WHITE, 0.10f)
+    private val keyBase = p?.key ?: seedTri?.takeIf { night }?.let { if (mono) 0xFF3D3D3D.toInt() else ColorUtils.blendARGB(0xFF3C3C42.toInt(), it.pc, 0.20f) } ?: if (night) tone(c(MR.attr.colorSurfaceContainerHighest, 0xFF36343B.toInt()), Color.WHITE, 0.10f)
               else c(MR.attr.colorSurfaceContainerLowest, Color.WHITE)
     val key = ka(keyBase)
     val keyText = p?.keyText ?: c(MR.attr.colorOnSurface, if (night) Color.WHITE else Color.BLACK)
@@ -310,6 +319,16 @@ internal class Triad(
             val hs = h + style.secondaryShift
             val ht = h + style.tertiaryShift
             val lift = if (grey) 0f else 0.10f
+            // monochrome: Enter and the active Shift are near-black (near-white at night), the way the logo's front pill is
+            if (grey) return if (!night) Triad(
+                col(h, sp, 0.14f), Color.WHITE, col(h, sp, 0.90f), col(h, sp, 0.12f),
+                col(h, sp, 0.34f), Color.WHITE, col(h, sp, 0.90f), col(h, sp, 0.12f),
+                col(h, sp, 0.22f), Color.WHITE, col(h, sp, 0.90f), col(h, sp, 0.12f),
+            ) else Triad(
+                col(h, sp, 0.92f), col(h, sp, 0.12f), col(h, sp, 0.30f), col(h, sp, 0.90f),
+                col(h, sp, 0.72f), col(h, sp, 0.12f), col(h, sp, 0.28f), col(h, sp, 0.90f),
+                col(h, sp, 0.82f), col(h, sp, 0.12f), col(h, sp, 0.30f), col(h, sp, 0.90f),
+            )
             return if (!night) Triad(
                 col(h, sp, 0.40f), Color.WHITE, col(h, sp, 0.90f), col(h, sp, 0.12f),
                 col(hs, ss, 0.40f), Color.WHITE, col(hs, ss + lift, 0.90f), col(hs, ss, 0.12f),

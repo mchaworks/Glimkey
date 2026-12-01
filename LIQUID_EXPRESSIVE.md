@@ -7,7 +7,7 @@ Liquid Expressive is Pillboard's unified visual language: iOS 26-inspired Liquid
 1. **Glass belongs to the shell.** The keyboard container and suggestion surface may be translucent, softly outlined, and backdrop-blurred where Android supports cross-window blur.
 2. **Keycaps stay readable.** Letter keys use solid Material tonal surfaces. They are not individually transparent glass tiles.
 3. **Expressive geometry.** Rounded keycaps, a larger floating keyboard shell, and distinct special-key shapes create hierarchy without sacrificing familiar QWERTY ergonomics.
-4. **Dynamic color remains semantic.** Material You supplies the accent and tonal roles. Special, active, and action keys use those roles rather than arbitrary decoration.
+4. **Color remains semantic.** The monochrome accent (default), Material You or a chosen preset supplies the accent and tonal roles. Special, active, and action keys use those roles rather than arbitrary decoration.
 5. **Motion communicates input.** Presses respond immediately with a slight scale-down, tonal highlight, and corner morph; release uses a spring-like overshoot. Motion never delays text input.
 6. **Graceful blur fallback.** If the ROM disables cross-window blur, the setting still applies a translucent glass tint and outline instead of disabling the control.
 

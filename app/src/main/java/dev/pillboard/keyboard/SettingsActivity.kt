@@ -163,7 +163,7 @@ class SettingsActivity : Activity() {
             Item(Page.LOOK_GLASS, "Glass look", "preset quick frosted clear smooth ios liquid apply blur keys one tap", visible = { KbTheme.current(this).isGlass }) {
                 ui.action("Apply glass look", "Blur on, heavy blur, light tint, flat keys like iOS 26: one tap") {
                     Prefs.setBool(this, "blur", true); Prefs.setInt(this, "blur_radius", GlassDefaults.PRESET_RADIUS)
-                    Prefs.setInt(this, "blur_tint", GlassDefaults.PRESET_TINT); Prefs.setInt(this, "key_alpha", GlassDefaults.PRESET_KEY_ALPHA)
+                    Prefs.setInt(this, "blur_tint", GlassDefaults.PRESET_TINT); Prefs.setInt(this, "key_alpha", GlassDefaults.PRESET_KEY_ALPHA); Prefs.setInt(this, "key_tint", 100)
                     renderBody(animate = true); refreshPreview()
                     android.widget.Toast.makeText(this, "Glass look applied", android.widget.Toast.LENGTH_SHORT).show()
                 }
@@ -171,7 +171,7 @@ class SettingsActivity : Activity() {
             Item(Page.LOOK_GLASS, "Blur background", "frosted glass", group = "Backdrop", visible = { KbTheme.current(this).isGlass }) {
                 ui.toggle("Blur background",
                     if (blurOk) "Liquid Glass backdrop blur" else "Glass tint fallback; system blur unavailable",
-                    "blur", false, enabled = true, onChange = { blurStatusValue?.setTextBlur(blurStatus()) })
+                    "blur", false, enabled = true, onChange = { blurStatusValue?.setTextBlur(blurStatus()); renderBody() })
             },
             Item(Page.LOOK_GLASS, "Blur status", "blur glass system available blocked", group = "Backdrop", visible = { KbTheme.current(this).isGlass }) {
                 ui.info("Blur status", blurStatus()).also { blurStatusValue = it.findViewWithTag<BlurTextView>("value") }
@@ -185,6 +185,9 @@ class SettingsActivity : Activity() {
             Item(Page.LOOK_GLASS, "Key opacity", "glass keys keycap transparent translucent see through blur clear frosted solid", group = "Keys and edge", visible = { KbTheme.current(this).isGlass }) {
                 ui.slider("Key opacity", 30, 100, "key_alpha", 100, listOf("Clear" to 45, "Frosted" to 70, "Solid" to 100), unit = "%") { refreshPreview() }
                 ui.slider("Key depth", 0, 100, "key_depth", 0, listOf("Flat" to 0, "Soft" to 40, "Raised" to 80), unit = "%") { refreshPreview() }
+            },
+            Item(Page.LOOK_GLASS, "Key blur tint", "key tint blur glass keys keycap frosted clear see through opacity backdrop", group = "Keys and edge", visible = { KbTheme.current(this).isGlass && Prefs.bool(this, "blur", false) }) {
+                ui.slider("Key blur tint", 30, 100, "key_tint", 100, listOf("Clear" to 45, "Frosted" to 70, "Solid" to 100), unit = "%") { refreshPreview() }
             },
             Item(Page.LOOK_GLASS, "Liquid refraction", "glass refraction edge bevel dispersion bend background shell", group = "Keys and edge", visible = { KbTheme.current(this).isGlass }) {
                 ui.toggle("Liquid refraction",
@@ -746,7 +749,7 @@ class SettingsActivity : Activity() {
                 "haptic_slide", "sound", "sound_style", "sound_vol"),
             Page.LOOK_THEME to listOf(KbTheme.PREF, "mode"),
             Page.LOOK_COLOR to listOf("preset", "accent_v2", "dynamic", "hue", "accent_style", "tritone"),
-            Page.LOOK_GLASS to listOf("blur", "blur_tint", "blur_radius", "key_alpha", "key_depth", "refract", "lens", "preview_blur", "preview_blur_amt", "preview_blur_tint"),
+            Page.LOOK_GLASS to listOf("blur", "blur_tint", "blur_radius", "key_alpha", "key_tint", "key_depth", "refract", "lens", "preview_blur", "preview_blur_amt", "preview_blur_tint"),
             Page.LOOK_KEYS to listOf("keypreview", "key_h", "key_h_land") + KbTheme.values().flatMap { listOf(it.keyRKey, it.keyGapKey) },
             Page.LOOK_FX to listOf(TapEffect.PREF, TapEffect.COLOR_PREF, BackEffect.PREF, "glass_fx", "blur_text_lite"),
         )

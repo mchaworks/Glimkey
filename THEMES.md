@@ -17,7 +17,7 @@ Each of the three newest themes has its own typing sound (`assets/sounds/{neu,pi
 
 Code map: `KbTheme.kt` (themes + palettes), `KbTokens` (resolves everything from the theme), `KeyBodyDrawable` (keycap skins),
 `GlassSurfaceDrawable.drawThemed` (shell / popups), `ThemePicker.kt` (settings miniatures).
-Non-glass themes ignore Material You, accent, blur and lens settings (hidden in Settings). Key shape / spacing are stored per theme.
+Non-glass themes ignore the accent (Monochrome by default, Material You, presets), blur and lens settings (hidden in Settings). Key shape / spacing are stored per theme.
 To add a theme: add an enum entry, a `Palette`, a font overlay and (optionally) a new `KeySkin`.
 
 ## Tap effects (separate from themes)

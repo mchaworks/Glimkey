@@ -17,19 +17,24 @@ object Prefs {
     /** Key corner radius / spacing (dp) of [th]; every theme remembers its own, Liquid Glass keeps the original keys. */
     fun keyRadius(c: Context, th: KbTheme = KbTheme.current(c)) = int(c, th.keyRKey, th.keyRadiusDp)
     fun keyGap(c: Context, th: KbTheme = KbTheme.current(c)) = int(c, th.keyGapKey, th.keyGapDp)
-    fun dynamic(c: Context) = bool(c, "dynamic", true) && android.os.Build.VERSION.SDK_INT >= 31
+    /** Material You (wallpaper) colours are opt-in: the default look is the monochrome accent, see [MONO]. */
+    fun dynamic(c: Context) = bool(c, "dynamic", false) && android.os.Build.VERSION.SDK_INT >= 31
     /** Index into [PRESETS], or [CUSTOM] (hue slider). Old builds stored "custom" as 6, before the list grew. */
     fun preset(c: Context): Int {
-        val v = int(c, "preset", 0)
+        val v = int(c, "preset", MONO)
         return when {
             v == CUSTOM -> CUSTOM
             v == 6 && !bool(c, "accent_v2", false) -> CUSTOM
             v in PRESETS.indices -> v
-            else -> 0
+            else -> MONO
         }
     }
     fun setPreset(c: Context, i: Int) { setBool(c, "accent_v2", true); setInt(c, "preset", i) }
     const val CUSTOM = 100
+    /** Index of the monochrome preset (the default accent). Appended last so saved choices keep their index. */
+    const val MONO = 18
+    /** True while the accent is the neutral grey preset: shell, keys and Settings then stay free of any colour cast. */
+    fun isMono(c: Context) = !dynamic(c) && preset(c) == MONO
     /** How the secondary and tertiary tones are derived from the accent: Tonal / Vivid / Muted / Bold. */
     fun accentStyle(c: Context) = AccentStyle.of(str(c, "accent_style", "tonal"))
     fun hue(c: Context) = int(c, "hue", 260).coerceIn(0, 359)
@@ -57,6 +62,7 @@ object Prefs {
         "Cocoa" to 0xFF8D6E63.toInt(),
         "Slate" to 0xFF607D8B.toInt(),
         "Graphite" to 0xFF757575.toInt(),
+        "Monochrome" to 0xFF808080.toInt(),   // pure grey (no saturation), index [MONO]
     )
     fun clear(c: Context) = sp(c).edit().clear().apply()
     /** Back to default: drop the stored values of [keys] (Settings > any page > Reset this page). */

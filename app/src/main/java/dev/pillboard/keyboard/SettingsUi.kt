@@ -87,12 +87,14 @@ class SettingsUi(private val a: Activity) {
     val pageBg get() = when {
         Prefs.dynamic(a) -> if (night) ColorUtils.blendARGB(color(MR.attr.colorSurface, 0xFF141218.toInt()), Color.BLACK, 0.45f)
             else color(MR.attr.colorSurfaceContainer, 0xFFF2F2F7.toInt())
+        Prefs.isMono(a) -> if (night) 0xFF101010.toInt() else 0xFFF2F2F2.toInt()
         night -> ColorUtils.blendARGB(0xFF0F0F12.toInt(), tri.pc, 0.16f)
         else -> ColorUtils.blendARGB(0xFFF5F5F8.toInt(), tri.pc, 0.32f)
     }
     val surface get() = when {
         Prefs.dynamic(a) -> if (night) color(MR.attr.colorSurfaceContainerHigh, 0xFF2B2B2B.toInt())
             else color(MR.attr.colorSurfaceContainerLowest, Color.WHITE)
+        Prefs.isMono(a) -> if (night) 0xFF1C1C1C.toInt() else Color.WHITE
         night -> ColorUtils.blendARGB(0xFF1C1C21.toInt(), tri.pc, 0.22f)
         else -> ColorUtils.blendARGB(Color.WHITE, tri.pc, 0.06f)
     }
@@ -400,7 +402,9 @@ class SettingsUi(private val a: Activity) {
                 val sys = Triad.fromTheme(android.view.ContextThemeWrapper(a, R.style.Theme_Pillboard))
                 list.add(E("Wallpaper", sys, isDyn) { Prefs.setBool(a, "dynamic", true); a.recreate() })
             }
-            Prefs.PRESETS.forEachIndexed { i, p ->
+            // Monochrome is the default accent, so it leads the list; the others keep their stored index
+            (listOf(Prefs.MONO) + Prefs.PRESETS.indices.filter { it != Prefs.MONO }).forEach { i ->
+                val p = Prefs.PRESETS[i]
                 list.add(E(p.first, Triad.fromSeed(p.second, dark, style), !isDyn && Prefs.preset(a) == i) { choose(i) })
             }
             list.add(E("Custom", Triad.fromSeed(Prefs.customColor(a), dark, style), !isDyn && Prefs.preset(a) == Prefs.CUSTOM) { choose(Prefs.CUSTOM) })
