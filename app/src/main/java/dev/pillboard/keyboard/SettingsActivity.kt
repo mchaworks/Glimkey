@@ -68,6 +68,8 @@ class SettingsActivity : Activity() {
     // fixed iOS-style nav bar: back button, small title that fades in once the large title scrolls away, hairline
     private lateinit var nav: FrameLayout
     private lateinit var navBack: View
+    private lateinit var navBrand: View      // Home: logo + name as a glass capsule, in place of the large title
+    private lateinit var navMore: View       // Home: round glass "more" button (opens About)
     private lateinit var navTitle: BlurTextView
     private lateinit var searchBar: View          // iOS 26: a glass capsule floating at the bottom of Home
     private lateinit var searchInput: EditText
@@ -253,7 +255,7 @@ class SettingsActivity : Activity() {
                 ui.cycle("One-handed mode", "onehand", "off", listOf("off" to "Off", "left" to "Left", "right" to "Right")) { refreshPreview() }
             },
             Item(Page.LAYOUT, "Bottom spacing", "padding gesture bar navigation thumb height lift raise space below", group = "Reach") {
-                ui.slider("Bottom spacing", 0, 32, "bottom_pad", 0, listOf("None" to 0, "Small" to 8, "Roomy" to 20)) { refreshPreview() }
+                ui.slider("Bottom spacing", -32, 32, "bottom_pad", 0, listOf("Tight" to -16, "None" to 0, "Small" to 8, "Roomy" to 20)) { refreshPreview() }
             },
             Item(Page.LAYOUT, "Strip button", "word bar capsule button feature translate clipboard text editing emoji settings swipe hold shortcut", group = "Strip and emoji") {
                 val feats = StripFeature.available(this)
@@ -467,6 +469,37 @@ class SettingsActivity : Activity() {
             setOnClickListener { up() }
         }
         addView(navBack, FrameLayout.LayoutParams(Metrics.BACK.dp, Metrics.BACK.dp, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = Metrics.PAGE_PAD.dp })
+        // Home: the brand is a glass capsule (app logo + name) and a round glass button opens About, like the other Glim apps
+        navBrand = LiquidGlassView(context).apply {
+            cornerRadius = 999f; bevelWidth = 8.dp.toFloat(); refractionHeight = 8.dp.toFloat()
+            dispersionStrength = 0.08f; glassTint = ui.glassVeil; enablePressEffect = false
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL; setPadding(7.dp, 0, 18.dp, 0)
+                addView(ImageView(context).apply {
+                    setImageDrawable(packageManager.getApplicationIcon(packageName))
+                    outlineProvider = object : android.view.ViewOutlineProvider() {
+                        override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, 9.dp.toFloat()) }
+                    }
+                    clipToOutline = true
+                }, LinearLayout.LayoutParams(30.dp, 30.dp).apply { marginEnd = 10.dp })
+                addView(TextView(context).apply {
+                    text = "Glimkey"; textSize = 18f; setTextColor(ui.onSurface)
+                    ResourcesCompat.getFont(context, R.font.gsr_bold)?.let { typeface = it }
+                })
+            }, FrameLayout.LayoutParams(-2, -1))
+        }
+        addView(navBrand, FrameLayout.LayoutParams(-2, Metrics.BACK.dp, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = Metrics.PAGE_PAD.dp })
+        navMore = LiquidGlassView(context).apply {
+            contentDescription = "About"
+            cornerRadius = (Metrics.BACK / 2).dp.toFloat(); bevelWidth = 8.dp.toFloat(); refractionHeight = 8.dp.toFloat()
+            dispersionStrength = 0.08f; glassTint = ui.glassVeil; pressScale = 0.9f
+            isClickable = true; isFocusable = true
+            addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_more_horiz); imageTintList = ColorStateList.valueOf(ui.onSurface)
+            }, FrameLayout.LayoutParams(26.dp, 26.dp, Gravity.CENTER))
+            setOnClickListener { go(Page.ABOUT) }
+        }
+        addView(navMore, FrameLayout.LayoutParams(Metrics.BACK.dp, Metrics.BACK.dp, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = Metrics.PAGE_PAD.dp })
         // full width so the old title keeps its room while it Blur-Replaces into the new one (it passes touches to Back)
         navTitle = BlurTextView(context).apply {
             textSize = 17f; setTextColor(ui.onSurface); alpha = 0f; gravity = Gravity.CENTER
@@ -478,7 +511,7 @@ class SettingsActivity : Activity() {
     /** The small title and the hairline arrive as the large title scrolls under the bar. */
     private fun updateNav(y: Int) {
         val p = ((y - 20.dp) / 28.dp.toFloat()).coerceIn(0f, 1f)
-        navTitle.alpha = p
+        navTitle.alpha = if (page == Page.HOME) 0f else p      // Home has no title: the brand capsule is the header
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -536,8 +569,6 @@ class SettingsActivity : Activity() {
         top.removeAllViews()
         status = null
         if (page == Page.HOME) {
-            top.addView(ui.title("Glimkey").apply { setPadding(4.dp, 0, 0, 0) })
-            top.addView(ui.caption("Your keyboard, your style.").apply { setPadding(4.dp, 2.dp, 0, 18.dp) })
             val st = ui.badge(minW = 150.dp).also { status = it }
             top.addView(ui.card(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -584,6 +615,8 @@ class SettingsActivity : Activity() {
             })
         }
         navBack.visibility = if (page == Page.HOME) View.GONE else View.VISIBLE
+        navBrand.visibility = if (page == Page.HOME) View.VISIBLE else View.GONE
+        navMore.visibility = if (page == Page.HOME) View.VISIBLE else View.GONE
         applyColPad()
         searchBar.animate().cancel()
         if (page == Page.HOME) { searchBar.visibility = View.VISIBLE; searchBar.animate().alpha(1f).setDuration(BlurTextTokens.IN_MS).setInterpolator(BlurTextTokens.inEase).start(); (searchBar as? GlassBar)?.pulse(700) }
@@ -868,7 +901,7 @@ class SettingsActivity : Activity() {
                     background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 100.dp.toFloat(); setColor(ui.onSurfaceVar) }
                     alpha = 0.35f
                 }, FrameLayout.LayoutParams(84.dp, 4.dp, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply { bottomMargin = 4.dp })
-            }, LinearLayout.LayoutParams(-1, 12.dp + lift))
+            }, LinearLayout.LayoutParams(-1, (12.dp + lift).coerceAtLeast(6.dp)))
         }
         val after = ArrayList<KeyView>().also { collectKeys(card, it) }
         // dragging a slider rebuilds the preview every step: only a change after a pause morphs (same rule as the text), a drag just snaps
