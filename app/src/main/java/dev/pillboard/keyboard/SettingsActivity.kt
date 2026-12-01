@@ -49,6 +49,7 @@ class SettingsActivity : Activity() {
         FEEDBACK("Feedback", "Haptics and typing sound", R.drawable.ic_set_feedback),
         ADVANCED("Advanced", "Learned data, backup and restore, reset", R.drawable.ic_set_more),
         ABOUT("About", "Version, license, credits", R.drawable.ic_set_info),
+        UPDATE("Update", "Check for a newer build", R.drawable.ic_set_update),
     }
 
     /** 0 = Home, 1 = a page, 2 = a sub-page; going deeper arrives from the right. */
@@ -359,6 +360,205 @@ class SettingsActivity : Activity() {
 
     private fun aboutItem(title: String) = items.first { it.page == Page.ABOUT && it.title == title }.make()
 
+    // ---- Update page: asks the latest GitHub release (tag "build-N") and compares N with the installed build ----
+    private enum class Upd { IDLE, CHECKING, UP_TO_DATE, AVAILABLE, DOWNLOADING, READY, ERROR }
+    private var upd = Upd.IDLE
+    private var updBuild = 0
+    private var updUrl = ""
+    private var updNotes = ""
+    private var updDate = ""
+    private var updIsApk = false
+    private var updProgress = 0
+    @Volatile private var updCancel = false
+    private var updFile: java.io.File? = null
+    private var installPending = false
+    private var updBar: com.google.android.material.progressindicator.LinearProgressIndicator? = null
+    private var updSubView: TextView? = null
+
+    @Suppress("DEPRECATION")
+    private fun buildCode(): Int = try {
+        val pi = packageManager.getPackageInfo(packageName, 0)
+        if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode.toInt() else pi.versionCode
+    } catch (e: Exception) { 0 }
+
+    private fun updatePage() {
+        val checking = upd == Upd.IDLE || upd == Upd.CHECKING
+        val hasNew = upd == Upd.AVAILABLE
+        val downloading = upd == Upd.DOWNLOADING
+        val ready = upd == Upd.READY
+        updBar = null; updSubView = null
+        val mine = buildCode()
+        val headline = when (upd) {
+            Upd.IDLE, Upd.CHECKING -> "Checking for updates"
+            Upd.UP_TO_DATE -> "You're up to date"
+            Upd.AVAILABLE -> "Build $updBuild is ready"
+            Upd.DOWNLOADING -> "Downloading build $updBuild"
+            Upd.READY -> "Ready to install"
+            Upd.ERROR -> "Something went wrong"
+        }
+        val sub = when (upd) {
+            Upd.IDLE, Upd.CHECKING -> "Reading the latest release from GitHub"
+            Upd.UP_TO_DATE -> "Build $mine is the newest"
+            Upd.AVAILABLE -> "You have build $mine"
+            Upd.DOWNLOADING -> "$updProgress%"
+            Upd.READY -> "Build $updBuild is downloaded"
+            Upd.ERROR -> "Check your connection and try again"
+        }
+        val bold = ResourcesCompat.getFont(this, R.font.gsr_bold)
+        body.addView(ui.card(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(ui.heroTile(if (upd == Upd.UP_TO_DATE || ready) R.drawable.ic_set_info else R.drawable.ic_set_update),
+                    LinearLayout.LayoutParams(Metrics.HERO.dp, Metrics.HERO.dp).apply { marginEnd = 14.dp })
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(TextView(context).apply { text = headline; textSize = 20f; setTextColor(ui.onSurface); bold?.let { typeface = it } })
+                    addView(TextView(context).apply { text = sub; textSize = 14f; setTextColor(ui.onSurfaceVar); updSubView = this },
+                        LinearLayout.LayoutParams(-2, -2).apply { topMargin = 2.dp })
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            })
+            if (checking) addView(com.google.android.material.progressindicator.LinearProgressIndicator(context).apply {
+                isIndeterminate = true; trackCornerRadius = 100.dp; trackThickness = 4.dp
+                setIndicatorColor(ui.primary); trackColor = androidx.core.graphics.ColorUtils.setAlphaComponent(ui.primary, 0x30)
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 16.dp })
+            if (downloading) addView(com.google.android.material.progressindicator.LinearProgressIndicator(context).apply {
+                isIndeterminate = false; max = 100; progress = updProgress; trackCornerRadius = 100.dp; trackThickness = 4.dp
+                setIndicatorColor(ui.primary); trackColor = androidx.core.graphics.ColorUtils.setAlphaComponent(ui.primary, 0x30)
+                updBar = this
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 16.dp })
+            addView(LinearLayout(context).apply {
+                if (hasNew) addView(ui.button("Download", true) { startDownload() },
+                    LinearLayout.LayoutParams(0, Metrics.BUTTON_H.dp, 1f).apply { marginEnd = 6.dp })
+                if (ready) addView(ui.button("Install", true) { installApk() },
+                    LinearLayout.LayoutParams(0, Metrics.BUTTON_H.dp, 1f).apply { marginEnd = 6.dp })
+                if (downloading) addView(ui.button("Cancel", false) { updCancel = true },
+                    LinearLayout.LayoutParams(0, Metrics.BUTTON_H.dp, 1f))
+                else addView(ui.button(if (checking) "Checking…" else "Check again", false) { checkUpdate() },
+                    LinearLayout.LayoutParams(0, Metrics.BUTTON_H.dp, 1f).apply { if (hasNew || ready) marginStart = 6.dp })
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 16.dp })
+        }, h = 16.dp, v = 16.dp), ui.lp(bottom = 14.dp))
+
+        val notes = updateNotes()
+        if ((hasNew || ready || downloading) && notes.isNotEmpty()) {
+            body.addView(ui.section("What's new"))
+            body.addView(ui.card(TextView(this).apply {
+                text = notes.joinToString("\n") { "•  $it" }; textSize = 15f; setLineSpacing(0f, 1.2f); setTextColor(ui.onSurface)
+            }), ui.lp())
+        }
+
+        body.addView(ui.section("Builds"))
+        val rows = mutableListOf<View>(ui.info("Installed", "Build $mine · ${versionName()}"))
+        if (upd == Upd.AVAILABLE || upd == Upd.UP_TO_DATE || upd == Upd.DOWNLOADING || upd == Upd.READY) rows += ui.info("Latest", "Build $updBuild" + if (updDate.isNotEmpty()) " · $updDate" else "")
+        body.addView(ui.box(rows), ui.lp())
+        body.addView(ui.note("Glimkey only goes online on this page, to read and download releases from github.com. Nothing about you is sent.", top = 12.dp))
+        if (upd == Upd.IDLE) body.post { if (page == Page.UPDATE) checkUpdate() }
+    }
+
+    /** Release notes as short bullet lines: GitHub's generated list with the author and link tails cut off. */
+    private fun updateNotes(): List<String> = updNotes.lines()
+        .map { it.trim() }
+        .filter { it.startsWith("* ") || it.startsWith("- ") }
+        .map { it.drop(2).replace(Regex("\\s+by @\\S+.*$"), "").replace(Regex("\\s+in https?://\\S+.*$"), "").trim() }
+        .filter { it.isNotEmpty() }
+        .take(6)
+
+    private fun startDownload() {
+        if (!updIsApk) { openUrl(updUrl); return }
+        if (upd == Upd.DOWNLOADING) return
+        upd = Upd.DOWNLOADING; updProgress = 0; updCancel = false
+        if (page == Page.UPDATE) buildBody()
+        val url = updUrl; val n = updBuild
+        Thread {
+            var ok = false; var file: java.io.File? = null
+            try {
+                val dir = java.io.File(cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
+                val f = java.io.File(dir, "Glimkey-build-$n.apk"); file = f
+                val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 10000; c.readTimeout = 15000; c.instanceFollowRedirects = true
+                val total = c.contentLengthLong
+                c.inputStream.use { inp ->
+                    f.outputStream().use { out ->
+                        val buf = ByteArray(32 * 1024); var got = 0L; var last = -1
+                        while (!updCancel) {
+                            val r = inp.read(buf); if (r < 0) break
+                            out.write(buf, 0, r); got += r
+                            if (total > 0) {
+                                val p = (got * 100 / total).toInt()
+                                if (p != last) { last = p; runOnUiThread { setUpdateProgress(p) } }
+                            }
+                        }
+                        ok = !updCancel && (total <= 0 || got == total)
+                    }
+                }
+                if (ok) ok = packageManager.getPackageArchiveInfo(f.path, 0)?.packageName == packageName     // only ever hand Android our own app
+            } catch (_: Exception) { ok = false }
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                when {
+                    updCancel -> { upd = Upd.AVAILABLE; file?.delete() }
+                    ok -> { upd = Upd.READY; updFile = file }
+                    else -> { upd = Upd.ERROR; file?.delete() }
+                }
+                if (page == Page.UPDATE) buildBody()
+                if (upd == Upd.READY) installApk()
+            }
+        }.start()
+    }
+
+    private fun setUpdateProgress(p: Int) {
+        updProgress = p
+        updBar?.setProgressCompat(p, true)
+        updSubView?.text = "$p%"
+    }
+
+    /** Hands the downloaded APK to Android's installer; asks once for "Install unknown apps" first. */
+    private fun installApk() {
+        val f = updFile ?: return
+        if (!f.exists()) { upd = Upd.AVAILABLE; if (page == Page.UPDATE) buildBody(); return }
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            installPending = true
+            try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName"))) } catch (_: Exception) {}
+            return
+        }
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.update", f)
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) { upd = Upd.ERROR; if (page == Page.UPDATE) buildBody() }
+    }
+
+    private fun resumeInstall() {
+        if (installPending && Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) { installPending = false; installApk() }
+    }
+
+    private fun checkUpdate() {
+        if (upd == Upd.CHECKING || upd == Upd.DOWNLOADING) return
+        upd = Upd.CHECKING
+        if (page == Page.UPDATE) buildBody()
+        val mine = buildCode()
+        Thread {
+            var res = Upd.ERROR; var n = 0; var url = ""; var notes = ""; var date = ""; var apk = false
+            try {
+                val c = java.net.URL("https://api.github.com/repos/mchaworks/Glimkey/releases/latest").openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 8000; c.readTimeout = 8000
+                c.setRequestProperty("Accept", "application/vnd.github+json")
+                val j = org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                n = j.optString("tag_name").removePrefix("build-").toIntOrNull() ?: 0
+                url = j.optString("html_url", "$REPO/releases")
+                val assets = j.optJSONArray("assets")
+                if (assets != null && assets.length() > 0) { url = assets.getJSONObject(0).optString("browser_download_url", url); apk = true }
+                notes = j.optString("body"); date = j.optString("published_at").take(10)
+                res = if (n > mine) Upd.AVAILABLE else Upd.UP_TO_DATE
+            } catch (_: Exception) { res = Upd.ERROR }
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                upd = res; updBuild = n; updUrl = url; updNotes = notes; updDate = date; updIsApk = apk
+                if (page == Page.UPDATE) buildBody()
+            }
+        }.start()
+    }
+
     private fun versionName(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
 
     /** The in-app Mode (System / Light / Dark) also drives this app, not just the keyboard. */
@@ -530,6 +730,7 @@ class SettingsActivity : Activity() {
         val hl = (ui.onSurface and 0x00FFFFFF) or (0x26 shl 24)
         menu = MenuMorph(this, menuRoot, { content }, ui.glassVeil, ui.onSurface, ui.error, hl, face).also {
             it.show(navMore, R.drawable.ic_more_horiz, listOf(
+                MenuEntry("Update", R.drawable.ic_set_update) { go(Page.UPDATE) },
                 MenuEntry("About", R.drawable.ic_set_info) { go(Page.ABOUT) },
                 MenuEntry("Source code", R.drawable.ic_set_more) { openUrl(REPO) },
             ))
@@ -593,7 +794,7 @@ class SettingsActivity : Activity() {
         }
     }
 
-    override fun onResume() { super.onResume(); updateStatus(animate = true) }
+    override fun onResume() { super.onResume(); updateStatus(animate = true); resumeInstall() }
 
     private fun updateStatus(animate: Boolean = false) {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
@@ -720,6 +921,7 @@ class SettingsActivity : Activity() {
             page == Page.HOME && query.isNotBlank() -> searchResults()
             page == Page.HOME -> home()
             page == Page.APPEARANCE -> appearanceHub()
+            page == Page.UPDATE -> updatePage()
             page == Page.ABOUT -> {
                 body.addView(ui.section("Project"))
                 body.addView(ui.box(listOf(aboutItem("Source code"), aboutItem("Report an issue")), inset = ui.tileInset), ui.lp())
