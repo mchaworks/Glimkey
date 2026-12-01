@@ -133,6 +133,11 @@ class CustomTheme(
         return PREFIX + Base64.encodeToString(bos.toByteArray(), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     }
 
+    /** The same theme under another name (the name is cleaned like any other). */
+    fun renamed(newName: String) = CustomTheme(
+        cleanName(newName), skin, font, feel, keyR, keyGap, shellR, stripR, popupR, colors.copyOf(),
+    )
+
     fun shareText() = "Glimkey theme \u201C$name\u201D\n${toCode()}"
 
     companion object {
@@ -144,8 +149,12 @@ class CustomTheme(
         const val REV = "ct_rev"
         /** The library: share codes of the themes saved under Theme (a JSON array). Not part of [KEYS], so Reset keeps it. */
         const val K_SAVED = "ct_saved"
-        val KEYS: List<String> = listOf(K_NAME, K_SKIN, K_FONT, K_FEEL, K_KEY_R, K_KEY_GAP, K_SHELL_R, K_STRIP_R, K_POPUP_R, REV) +
+        /** The theme's own preferences. [REV] is deliberately not here: it is a counter that must only ever go up (see [bump]),
+         *  or a Reset / Restore could land on a revision the keyboard already built and never rebuild. */
+        val KEYS: List<String> = listOf(K_NAME, K_SKIN, K_FONT, K_FEEL, K_KEY_R, K_KEY_GAP, K_SHELL_R, K_STRIP_R, K_POPUP_R) +
             ColorSlot.values().map { it.key }
+        /** How many themes the library keeps. */
+        const val MAX_SAVED = 12
 
         private fun opaque(c: Int) = c or 0xFF000000.toInt()
         private fun inkOn(c: Int): Int {
@@ -157,13 +166,38 @@ class CustomTheme(
             (0 until a.length()).mapNotNull { decode(a.getString(it)) }
         } catch (_: Exception) { emptyList() }
         private fun putSaved(c: Context, l: List<CustomTheme>) = Prefs.setStr(c, K_SAVED, JSONArray(l.map { it.toCode() }).toString())
-        /** Saves [t] to the library; a theme with the same name is replaced. Keeps the newest 12. */
-        fun addSaved(c: Context, t: CustomTheme) = putSaved(c, (saved(c).filter { it.name != t.name } + t).takeLast(12))
+        /** Saves [t] to the library; a theme with the same name is replaced. Keeps the newest [MAX_SAVED]. */
+        fun addSaved(c: Context, t: CustomTheme) = putSaved(c, (saved(c).filter { it.name != t.name } + t).takeLast(MAX_SAVED))
+        /** The saved theme called [name], if any. */
+        fun savedNamed(c: Context, name: String): CustomTheme? = saved(c).firstOrNull { it.name == name }
+        /** The theme [addSaved] would push out of a full library for a new [name] (null when nothing is lost). */
+        fun wouldDrop(c: Context, name: String): CustomTheme? =
+            saved(c).let { l -> if (l.none { it.name == name } && l.size >= MAX_SAVED) l.first() else null }
+        /** [base] if no saved theme has it, else "base 2", "base 3"... (kept within the name limit). */
+        fun uniqueName(c: Context, base: String): String {
+            val taken = saved(c).map { it.name }.toSet()
+            if (base !in taken) return base
+            var n = 2
+            while (true) {
+                val suffix = " $n"
+                val cand = clip(base, NAME_MAX - suffix.length).trimEnd() + suffix
+                if (cand !in taken) return cand
+                n++
+            }
+        }
         fun deleteSaved(c: Context, t: CustomTheme) { val code = t.toCode(); putSaved(c, saved(c).filter { it.toCode() != code }) }
         fun bump(c: Context) = Prefs.setInt(c, REV, Prefs.int(c, REV, 0) + 1)
         fun skinOf(s: String?) = KeySkin.values().firstOrNull { it.name.equals(s, true) } ?: KeySkin.PAPER
+        const val NAME_MAX = 24
+        /** Cuts [s] to at most [max] chars without splitting an emoji / surrogate pair in half. */
+        private fun clip(s: String, max: Int): String {
+            if (s.length <= max) return s
+            var end = max
+            if (end > 0 && Character.isHighSurrogate(s[end - 1]) && Character.isLowSurrogate(s[end])) end--
+            return s.substring(0, end)
+        }
         private fun cleanName(s: String?): String =
-            (s ?: "").filter { !it.isISOControl() }.trim().take(24).ifEmpty { "My keyboard" }
+            clip((s ?: "").filter { !it.isISOControl() }.trim(), NAME_MAX).trim().ifEmpty { "My keyboard" }
 
         /** Starter look: Paper, day. */
         private val DEFAULT = CustomTheme("My keyboard", KeySkin.PAPER, CustomFont.SERIF, KeyFeel.AUTO, 7, 4, 14, 6, 8, intArrayOf(
@@ -199,7 +233,8 @@ class CustomTheme(
             } else th.palette(KbMode.night(c)).let { p ->
                 intArrayOf(p.bg, p.key, p.keyText, p.special, p.accent, p.pressed, p.line, p.shadow, p.rule)
             }
-            return CustomTheme("My ${th.label}", th.skin, font, KeyFeel.AUTO, th.keyRadiusDp.coerceIn(2, 20), th.keyGapDp.coerceIn(2, 6),
+            // key shape / spacing as the user has them set for that theme right now (like the colours), not the enum defaults
+            return CustomTheme("My ${th.label}", th.skin, font, KeyFeel.AUTO, Prefs.keyRadius(c, th).coerceIn(2, 20), Prefs.keyGap(c, th).coerceIn(2, 6),
                 th.shellRadiusDp, th.stripRadiusDp, th.popupRadiusDp, colors)
         }
 

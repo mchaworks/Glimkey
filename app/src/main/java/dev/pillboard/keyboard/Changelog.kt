@@ -5,6 +5,13 @@ object Changelog {
     class Entry(val title: String, val notes: List<String>)
 
     val entries = listOf(
+        Entry("Studio mode", listOf(
+            "Build your own › Open studio: the keyboard floats over a backdrop that follows your theme",
+            "The controls sit in a rounded bottom sheet: drag it down to a slim bar to judge the keyboard on its own, drag it up to edit",
+            "Tap the shell, a key or Enter on the floating keyboard to change that color right away",
+            "Update page: the changelog of one build now sits in a bottom sheet you open and close, with a button to older changes on GitHub",
+            "Liquid Glass in dark mode: the press glow is fainter. Light mode is unchanged",
+        )),
         Entry("Build your own keyboard", listOf(
             "New Custom theme: Appearance › Theme & mode › Build your own, with its own page and a live keyboard preview",
             "Pick a skin (Flat, Paper, Terminal, Mechanical, Clay, Pixel, LCD), nine colors, corner shapes, font and key motion",

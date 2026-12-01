@@ -92,6 +92,7 @@ object Prefs {
         val e = sp(c).edit()
         var n = 0
         for (k in o.keys()) {
+            if (k == CustomTheme.REV) continue      // a counter of this install: a backed-up value could equal the one the keyboard already built
             val item = o.optJSONObject(k) ?: continue
             when (item.optString("t")) {
                 "b" -> e.putBoolean(k, item.getBoolean("v"))
@@ -103,7 +104,7 @@ object Prefs {
             }
             n++
         }
-        if (n == 0) -1 else { e.apply(); n }
+        if (n == 0) -1 else { e.apply(); CustomTheme.bump(c); n }      // bump: the restored custom theme must make the keyboard rebuild
     } catch (_: Exception) { -1 }
 }
 

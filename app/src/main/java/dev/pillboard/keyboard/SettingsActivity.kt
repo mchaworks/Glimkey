@@ -71,6 +71,8 @@ class SettingsActivity : Activity() {
     private lateinit var body: LinearLayout
     private var status: android.widget.TextView? = null
     private var previewHolder: LinearLayout? = null
+    private var clSheet: ChangelogSheet? = null        // Update page: the changelog of one build, a bottom sheet that opens and closes
+    private var studio: BuilderStudio? = null          // studio mode of the theme builder: floating keyboard + minimizable sheet
     // fixed iOS-style nav bar: back button, small title that fades in once the large title scrolls away, hairline
     private lateinit var nav: FrameLayout
     private lateinit var navBack: View
@@ -444,7 +446,7 @@ class SettingsActivity : Activity() {
     }
 
     /** The builder body: a tab strip over pages that slide left and right; the keyboard preview stays pinned above. */
-    private fun builderPager() {
+    private fun builderPager(into: LinearLayout = body, stripInto: ViewGroup? = null) {
         fun pageOf(group: String): View = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             val rows = items.filter { it.page == Page.LOOK_BUILDER && it.group == group && it.visible() }
@@ -455,14 +457,81 @@ class SettingsActivity : Activity() {
         val (strip, glide) = ui.tabs(builderTabs, builderTab) { i -> builderTab = i; pager.goTo(i) }
         pager.onPage = { i -> builderTab = i; glide(i) }
         pager.jumpTo(builderTab)
-        body.addView(strip, ui.lp(bottom = 12.dp))
-        body.addView(pager, LinearLayout.LayoutParams(-1, -2))
+        if (stripInto != null) stripInto.addView(strip, FrameLayout.LayoutParams(-1, -2))
+        else {
+            into.addView(ui.button("Open studio", true) { openStudio() }, LinearLayout.LayoutParams(-1, Metrics.BUTTON_H.dp).apply { bottomMargin = 16.dp })
+            into.addView(strip, ui.lp(bottom = 12.dp))
+        }
+        into.addView(pager, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    // ---- studio mode: the keyboard floats over a backdrop that follows the theme, the controls sit in a bottom sheet ----
+    private fun openStudio() {
+        if (studio != null) return
+        val s = BuilderStudio(this, ui, onEditSlot = { pickColor(it) }, onDone = { closeStudio() })
+        studio = s
+        menuRoot.addView(s, FrameLayout.LayoutParams(-1, -1))
+        s.setInsets(insetTop, insetBottom)
+        previewHolder = s.keyboardHolder
+        s.refresh(CustomTheme.load(this), animate = false)
+        buildPreview()
+        buildStudioSheet()
+        s.open()
+    }
+
+    private fun closeStudio() {
+        val s = studio ?: return
+        s.close {
+            menuRoot.removeView(s)
+            if (studio === s) studio = null
+            previewHolder = pinned.getChildAt(0) as? LinearLayout
+            refreshPreview()
+            renderBody()
+        }
+        studio = null
+    }
+
+    /** Rebuild the sheet's pages; with [flow] they flow to their new state on the same spring as the settings pages. The scroll stays put. */
+    private fun renderStudioSheet(flow: Boolean) {
+        val s = studio ?: return
+        val y = s.scrollPos()
+        if (flow) motion.flow(s.sheetBody) { buildStudioSheet() } else buildStudioSheet()
+        s.restoreScroll(y)
+    }
+
+    /** The tab strip and the pages of the builder, rendered into the studio's sheet. */
+    private fun buildStudioSheet() {
+        val s = studio ?: return
+        s.stripHost.removeAllViews(); s.sheetBody.removeAllViews()
+        builderPager(into = s.sheetBody, stripInto = s.stripHost)
     }
 
     private fun saveTheme() {
         val t = CustomTheme.load(this)
+        val same = CustomTheme.savedNamed(this, t.name)
+        when {
+            same != null && same.toCode() == t.toCode() -> toast("Already saved \u201C${t.name}\u201D")
+            same != null -> confirmSave(
+                "Replace \u201C${t.name}\u201D?",
+                "A saved theme with this name already exists. Change the name first (Save > Name) to keep both.", "Replace", t,
+            )
+            else -> CustomTheme.wouldDrop(this, t.name)?.let {
+                confirmSave("Library is full", "You can keep ${CustomTheme.MAX_SAVED} themes. Saving removes the oldest one, \u201C${it.name}\u201D.", "Save", t)
+            } ?: commitSave(t)
+        }
+    }
+
+    private fun commitSave(t: CustomTheme) {
         CustomTheme.addSaved(this, t)
         toast("Saved \u201C${t.name}\u201D")
+    }
+
+    private fun confirmSave(title: String, msg: String, yes: String, t: CustomTheme, after: (() -> Unit)? = null) {
+        val d = ui.dialog(title).setMessage(msg)
+            .setPositiveButton(yes) { _, _ -> if (after != null) after() else commitSave(t) }
+            .setNegativeButton("Cancel", null).create()
+        d.setOnShowListener { ui.tint(d, destructive = true) }
+        d.show()
     }
 
     private fun shareTheme(t: CustomTheme) {
@@ -596,7 +665,17 @@ class SettingsActivity : Activity() {
                 LinearLayout.LayoutParams(-2, -2).apply { topMargin = 4.dp })
         }
         ui.tint(ui.dialog("Add this theme?").setView(box)
-            .setPositiveButton("Add theme") { _, _ -> CustomTheme.addSaved(this, spec); renderBody(animate = true) }
+            .setPositiveButton("Add theme") { _, _ ->
+                if (CustomTheme.saved(this).any { it.toCode() == spec.toCode() }) toast("Already in your themes")
+                else {
+                    // an import never overwrites one of your themes: a name that is taken gets a number
+                    val t = CustomTheme.uniqueName(this, spec.name).let { if (it == spec.name) spec else spec.renamed(it) }
+                    val add = { commitSave(t); renderBody(animate = true) }
+                    val drop = CustomTheme.wouldDrop(this, t.name)
+                    if (drop == null) add()
+                    else confirmSave("Library is full", "You can keep ${CustomTheme.MAX_SAVED} themes. Adding this removes the oldest one, \u201C${drop.name}\u201D.", "Add theme", t) { add() }
+                }
+            }
             .setNegativeButton("Cancel", null).show())
     }
 
@@ -689,21 +768,13 @@ class SettingsActivity : Activity() {
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 16.dp })
         }, h = 16.dp, v = 16.dp), ui.lp(bottom = 14.dp))
 
-        val notes = updateNotes()
-        if ((hasNew || ready || downloading) && notes.isNotEmpty()) {
-            body.addView(ui.section("What's new"))
-            body.addView(ui.card(TextView(this).apply {
-                text = notes.joinToString("\n") { "•  $it" }; textSize = 15f; setLineSpacing(0f, 1.2f); setTextColor(ui.onSurface)
-            }), ui.lp())
-        }
-
         body.addView(ui.section("Builds"))
         val rows = mutableListOf<View>(ui.info("Installed", "Build $mine · ${versionName()}"))
         if (upd == Upd.AVAILABLE || upd == Upd.UP_TO_DATE || upd == Upd.DOWNLOADING || upd == Upd.READY) rows += ui.info("Latest", "Build $updBuild" + if (updDate.isNotEmpty()) " · $updDate" else "")
-        rows += ui.link("Changelog", "What changed in each build", icon = R.drawable.ic_set_update, tone = 2) { showChangelog(true) }
         body.addView(ui.box(rows), ui.lp())
         body.addView(ui.note("Glimkey only goes online on this page, to read and download releases from github.com. Nothing about you is sent.", top = 12.dp))
         if (upd == Upd.IDLE) body.post { if (page == Page.UPDATE) checkUpdate() }
+        syncChangelogSheet()
     }
 
     /** Release notes as short bullet lines: GitHub's generated list with the author and link tails cut off. */
@@ -713,6 +784,34 @@ class SettingsActivity : Activity() {
         .map { it.drop(2).replace(Regex("\\s+by @\\S+.*$"), "").replace(Regex("\\s+in https?://\\S+.*$"), "").trim() }
         .filter { it.isNotEmpty() }
         .take(6)
+
+    /** The changelog of one build: the release notes of the new build when one is waiting, else the notes of the installed one. */
+    private fun changelogOfBuild(): Triple<String, String, List<String>> {
+        val mine = buildCode()
+        val waiting = (upd == Upd.AVAILABLE || upd == Upd.READY || upd == Upd.DOWNLOADING) && updBuild > mine
+        val notes = updateNotes()
+        if (waiting && notes.isNotEmpty()) return Triple("Build $updBuild", "What's new in build $updBuild", notes)
+        val e = Changelog.text(false).firstOrNull()
+        return Triple("Build $mine", e?.title ?: "This build", e?.notes ?: emptyList())
+    }
+
+    /** Shows the changelog sheet on the Update page and removes it everywhere else. Safe to call again: it only refreshes the content. */
+    private fun syncChangelogSheet() {
+        if (page != Page.UPDATE) {
+            val s = clSheet ?: return
+            clSheet = null
+            s.hide { menuRoot.removeView(s) }
+            return
+        }
+        val s = clSheet ?: ChangelogSheet(this, ui) { openUrl("$REPO/commits") }.also {
+            clSheet = it
+            menuRoot.addView(it, FrameLayout.LayoutParams(-1, -1))
+            it.setInsets(insetBottom)
+            it.show()
+        }
+        val (build, title, notes) = changelogOfBuild()
+        s.setContent(build, title, notes)
+    }
 
     // ---- Changelog: a sheet with the newest entry once after an update, or every entry on request ----
     private fun maybeShowWhatsNew() {
@@ -952,6 +1051,8 @@ class SettingsActivity : Activity() {
             searchBar.requestLayout()
             applyColPad()
             setup?.setInsets(insetTop, insetBottom)
+            studio?.setInsets(insetTop, insetBottom)
+            clSheet?.setInsets(insetBottom)
             val field = testInput
             if (ime.bottom > 0 && field != null && field.hasFocus()) {
                 scroll.post { field.requestRectangleOnScreen(android.graphics.Rect(0, 0, field.width, field.height + 24.dp), false) }
@@ -986,7 +1087,7 @@ class SettingsActivity : Activity() {
     }
 
     /** Bottom padding of the list: the system bars / keyboard, plus room for the floating search capsule on Home. */
-    private fun applyColPad() = col.setPadding(Metrics.PAGE_PAD.dp, 4.dp, Metrics.PAGE_PAD.dp, insetBottom + 32.dp + if (page == Page.HOME) Metrics.SEARCH_H.dp + 24.dp else 0)
+    private fun applyColPad() = col.setPadding(Metrics.PAGE_PAD.dp, 4.dp, Metrics.PAGE_PAD.dp, insetBottom + 32.dp + when (page) { Page.HOME -> Metrics.SEARCH_H.dp + 24.dp; Page.UPDATE -> ChangelogSheet.HEADER_H.dp + 16.dp; else -> 0 })
 
     /**
      * The nav floats over the page. Home lets the list scroll under the glass header (no fade, no clip); the other pages
@@ -1093,6 +1194,8 @@ class SettingsActivity : Activity() {
     override fun onBackPressed() {
         when {
             setup?.back() == true -> Unit
+            studio != null -> closeStudio()
+            clSheet?.collapse() == true -> Unit
             menu?.isOpen == true -> menu?.dismiss()
             query.isNotEmpty() -> { query = ""; setSearchText(""); renderBody(animate = true, dir = BlurDir.DOWN) }
             page != Page.HOME -> up()
@@ -1214,6 +1317,7 @@ class SettingsActivity : Activity() {
         pulseNav(700)
         updateNav(scroll.scrollY)
         renderBody()
+        syncChangelogSheet()
     }
 
     /**
@@ -1222,6 +1326,7 @@ class SettingsActivity : Activity() {
      * into the new ones; typing faster than RAPID_GAP_MS just swaps. The page change does its own swap.
      */
     private fun renderBody(animate: Boolean = false, dir: BlurDir? = null) {
+        if (studio != null) { renderStudioSheet(flow = animate && dir == null); return }      // studio mode owns the builder pages
         if (!animate) { buildBody(); return }
         // no direction: the page stays and its content flows (springs) to the new state; a direction: the content is replaced
         if (dir == null) { motion.flow(body) { buildBody() }; return }
@@ -1513,16 +1618,23 @@ class SettingsActivity : Activity() {
             Page.LOOK_BUILDER to CustomTheme.KEYS,
             Page.LOOK_COLOR to listOf("preset", "accent_v2", "dynamic", "hue", "accent_style", "tritone"),
             Page.LOOK_GLASS to listOf("blur", "blur_tint", "blur_radius", "key_alpha", "key_tint", "key_depth", "refract", "lens", "preview_blur", "preview_blur_amt", "preview_blur_tint"),
-            Page.LOOK_KEYS to listOf("keypreview", "key_h", "key_h_land") + KbTheme.values().flatMap { listOf(it.keyRKey, it.keyGapKey) },
+            Page.LOOK_KEYS to listOf("keypreview", "key_h", "key_h_land") + KbTheme.values().filter { it != KbTheme.CUSTOM }.flatMap { listOf(it.keyRKey, it.keyGapKey) },
             Page.LOOK_FX to listOf(TapEffect.PREF, TapEffect.COLOR_PREF, BackEffect.PREF, "glass_fx", "blur_text_lite"),
         )
     }
 
     private fun confirmResetPage() {
-        val keys = pageKeys[page] ?: return
+        var keys = pageKeys[page] ?: return
+        // the Keys page shows the key shape / spacing of the theme in use, so it resets the custom theme's only while that one is in use
+        if (page == Page.LOOK_KEYS && KbTheme.current(this) == KbTheme.CUSTOM) keys = keys + listOf(CustomTheme.K_KEY_R, CustomTheme.K_KEY_GAP)
+        val touchesCustom = page == Page.LOOK_BUILDER || CustomTheme.K_KEY_R in keys
         val d = ui.dialog("Reset ${page.label}?")
             .setMessage("Only the options on this page return to their defaults.")
-            .setPositiveButton("Reset") { _, _ -> Prefs.remove(this, keys); recreate() }
+            .setPositiveButton("Reset") { _, _ ->
+                Prefs.remove(this, keys)
+                if (touchesCustom) CustomTheme.bump(this)      // the keyboard rebuilds on a new revision
+                recreate()
+            }
             .setNegativeButton("Cancel", null).create()
         d.setOnShowListener { ui.tint(d, destructive = true) }
         d.show()
@@ -1531,7 +1643,13 @@ class SettingsActivity : Activity() {
     private fun confirmReset() {
         val d = ui.dialog("Reset all keyboard settings?")
             .setMessage("Themes, layout and preferences will return to their defaults.")
-            .setPositiveButton("Reset") { _, _ -> Prefs.clear(this); go(Page.HOME); recreate() }
+            .setPositiveButton("Reset") { _, _ ->
+                val rev = Prefs.int(this, CustomTheme.REV, 0)
+                Prefs.clear(this)
+                Prefs.setInt(this, CustomTheme.REV, rev)       // keep the counter going up, then bump: the keyboard must rebuild
+                CustomTheme.bump(this)
+                go(Page.HOME); recreate()
+            }
             .setNegativeButton("Cancel", null).create()
         d.setOnShowListener { ui.tint(d, destructive = true) }
         d.show()
@@ -1543,7 +1661,7 @@ class SettingsActivity : Activity() {
     }
 
     // ---- live preview: same KeyView + KbTokens as the real keyboard, 60% scale, mirrors number row / emoji key / strip button ----
-    private fun refreshPreview() { if (previewHolder != null) buildPreview() }
+    private fun refreshPreview() { studio?.refresh(CustomTheme.load(this)); if (previewHolder != null) buildPreview() }
 
     private fun buildPreview() {
         val holder = previewHolder ?: return
@@ -1552,7 +1670,7 @@ class SettingsActivity : Activity() {
         // while building, the preview shows the custom theme even if another one is in use
         val th = if (page == Page.LOOK_BUILDER) KbTheme.CUSTOM else KbTheme.current(this)
         val t = KbTokens(this, th)
-        val scale = 0.6f
+        val scale = if (studio != null) 0.92f else 0.6f        // the studio keyboard floats big; the pinned one is a miniature
         val h = (Prefs.int(this, "key_h", 50).dp * scale).toInt()
         val g = (Prefs.keyGap(this, th).dp * scale).toInt()
         holder.removeAllViews()
@@ -1591,6 +1709,7 @@ class SettingsActivity : Activity() {
             if (gutter > 0f) addView(android.view.View(context), LinearLayout.LayoutParams(0, 1, gutter))
             keys.forEach { k ->
                 addView(KeyView(context, k.label, k.style, t, false, k.icon) {}.apply {
+                    tag = k.style                              // the studio maps a tap on this key to its colour slot
                     textSize = if (k.label.length == 1 && k.icon == 0) 16f else 13f
                     iconSize = 16.dp
                     if (hintsOn && k.icon == 0 && k.label.length == 1 && k.label[0].isLetter()) {

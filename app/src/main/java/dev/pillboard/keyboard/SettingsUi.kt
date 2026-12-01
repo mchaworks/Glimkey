@@ -336,19 +336,23 @@ class SettingsUi(private val a: Activity) {
         }
         fun hexOf(c: Int) = if (alpha) String.format("#%08X", c) else String.format("#%06X", c and 0xFFFFFF)
         val sliders = ArrayList<Pair<Slider, () -> Float>>()
-        fun sync() {
+        // [keepHex]: the change comes from typing in the hex field, so leave what is being typed alone; any other change
+        // (a slider) rewrites the field even while it still has focus, or it would keep showing the old colour
+        fun sync(keepHex: Boolean = false) {
             silent = true
             chip.background = GradientDrawable().apply { cornerRadius = 14.dp.toFloat(); setColor(cur()); setStroke(2.dp, ColorUtils.setAlphaComponent(onSurface, 0x33)) }
-            if (!hex.hasFocus()) hex.setText(hexOf(cur()))
+            if (!keepHex) hex.setText(hexOf(cur()))
             sliders.forEach { (s, v) -> if (s.value != v()) s.value = v() }
             silent = false
         }
-        fun slider(label: String, max: Float, get: () -> Float, set: (Float) -> Unit) = LinearLayout(a).apply {
+        fun slider(label: String, max: Float, raw: () -> Float, set: (Float) -> Unit) = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
+            // a Slider with stepSize 1 throws when handed a fractional value (HSV gives 12.13, 31.2...): always round to a whole step
+            val get = { Math.round(raw()).toFloat().coerceIn(0f, max) }
             addView(TextView(a).apply { text = label; textSize = 13f; setTextColor(onSurfaceVar) })
             val s = Slider(a).apply {
                 valueFrom = 0f; valueTo = max; stepSize = 1f; isTickVisible = false; labelBehavior = LabelFormatter.LABEL_GONE
-                trackHeight = 12.dp; thumbRadius = 14.dp; haloRadius = 22.dp; value = get().coerceIn(0f, max)
+                trackHeight = 12.dp; thumbRadius = 14.dp; haloRadius = 22.dp; value = get()
                 tintSlider(this)
                 addOnChangeListener { _, v, fromUser -> if (fromUser && !silent) { set(v); sync(); onPick(cur()) } }
             }
@@ -374,7 +378,7 @@ class SettingsUi(private val a: Activity) {
                 val v = t.toLongOrNull(16)?.toInt() ?: return
                 val c = if (alpha) v else v or 0xFF000000.toInt()
                 Color.colorToHSV(c, hsv); al = if (alpha) Color.alpha(c) else 255
-                sync(); onPick(cur())
+                sync(keepHex = true); onPick(cur())
             }
         })
         sync()

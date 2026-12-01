@@ -26,6 +26,9 @@ import androidx.core.graphics.ColorUtils
  * edge/rim effect; the shell edge is just the hairline stroke. Output is premultiplied. Compiled once per process;
  * any compile failure just disables the layer.
  */
+/** Strength of the press glow: light glass keeps the full light, dark glass only a faint trace of it. */
+internal fun glassGlow(night: Boolean) = if (night) 0.06f else 0.30f
+
 internal object GlassShader {
     const val SRC = """
         uniform float2 resolution;
@@ -78,7 +81,7 @@ internal class GlassShaderLayer {
         shader.setFloatUniform("dpx", density)
         shader.setFloatUniform("touch", touchX, touchY)
         shader.setFloatUniform("touchAmt", touchAmt)
-        shader.setFloatUniform("touchGlow", if (!glow) 0f else if (night) 0.14f else 0.30f)
+        shader.setFloatUniform("touchGlow", if (!glow) 0f else glassGlow(night))
         canvas.drawRoundRect(rect, radius, radius, paint)
     }
 }
@@ -379,12 +382,12 @@ class GlassSurfaceDrawable(
         strokePaint.color = t.glassStroke
 
         // fallback lighting (no AGSL): soft light pool + diagonal specular rim
-        val glowTop = ColorUtils.setAlphaComponent(Color.WHITE, if (t.night) 0x14 else 0x40)
+        val glowTop = ColorUtils.setAlphaComponent(Color.WHITE, if (t.night) 0x0A else 0x40)
         glowPaint.shader = LinearGradient(0f, 0f, 0f, minOf(h * 0.55f, 96.dp.toFloat()), glowTop, Color.TRANSPARENT, Shader.TileMode.CLAMP)
         val hi = t.glassHighlight
         val lo = ColorUtils.setAlphaComponent(hi, Color.alpha(hi) * 3 / 4)
         val mid = ColorUtils.setAlphaComponent(hi, 0)
-        val sheen = ColorUtils.setAlphaComponent(Color.WHITE, if (t.night) 0x14 else 0x3C)
+        val sheen = ColorUtils.setAlphaComponent(Color.WHITE, if (t.night) 0x0A else 0x3C)
         val clear = ColorUtils.setAlphaComponent(Color.WHITE, 0)
         sheenPaint.shader = LinearGradient(0f, 0f, w * 0.85f, h * 0.55f * 1.6f,
             intArrayOf(clear, clear, sheen, clear, clear), floatArrayOf(0f, 0.30f, 0.5f, 0.70f, 1f), Shader.TileMode.CLAMP)
@@ -427,7 +430,7 @@ class GlassSurfaceDrawable(
             val dens = density()
             b.draw(canvas, w.toFloat(), h.toFloat(), rect, radius, c, glue(),
                 rect.top + CUT_DP * dens, CUT_DP * dens, strokePaint.strokeWidth, fill, t.glassStroke, dens,
-                touchX, touchY, touchAmt, if (!useShader) 0f else if (t.night) 0.14f else 0.30f)
+                touchX, touchY, touchAmt, if (!useShader) 0f else glassGlow(t.night))
             canvas.restoreToCount(save)
             return
         }

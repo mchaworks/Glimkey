@@ -41,3 +41,7 @@ like a built-in theme. Edits bump `ct_rev`, which makes the keyboard service reb
 Saved themes: `ct_saved` holds a JSON array of share codes (max 12), shown under Theme with a small share button.
 Share code: `GKT1-` + URL-safe base64 of deflated JSON (`v`, `n`, `s`, `f`, `m`, `g[5]`, `c[9]` as AARRGGBB).
 `CustomTheme.decode` whitelists enums, clamps numbers and caps the size; nothing in a code is executed.
+
+Library rules: saving under a name that is already taken asks before replacing it, and a full library (12) says which theme it would drop.
+An imported code never overwrites a theme: a taken name gets a number ("Name 2"). `ct_rev` only ever goes up (Reset and Restore bump it, Restore ignores the
+backed-up value), so the keyboard always rebuilds after the custom theme changes.
