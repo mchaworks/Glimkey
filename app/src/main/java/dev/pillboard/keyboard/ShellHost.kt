@@ -102,7 +102,7 @@ internal class ShapeMaskDrawable(private val glass: GlassSurfaceDrawable, privat
             p.offset(loc[0].toFloat(), loc[1].toFloat())
             if (Build.VERSION.SDK_INT >= 30) outline.setPath(p) else outline.setEmpty()
         } else {
-            outline.setRoundRect(loc[0], loc[1] + glass.topEdge, loc[0] + host.width, loc[1] + host.height, glass.shellRadius)
+            outline.setRoundRect(loc[0], loc[1] + glass.topEdge, loc[0] + host.width, loc[1] + host.height + glass.bottomExtend.toInt(), glass.shellRadius)
         }
         outline.alpha = 1f
     }

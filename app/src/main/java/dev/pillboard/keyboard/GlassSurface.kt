@@ -199,6 +199,8 @@ class GlassSurfaceDrawable(
     private var fill: Int,
     private val style: Style = Style.SHELL,
     private val useShader: Boolean = true,
+    /** Square bottom corners (only the top ones are rounded): the shape is drawn taller than the bounds and clipped to them. */
+    private val squareBottom: Boolean = false,
 ) : Drawable() {
 
     enum class Style { SHELL, FLOATING }
@@ -230,8 +232,8 @@ class GlassSurfaceDrawable(
             field = v
             if (w > 0 && h > 0) {
                 val half = strokePaint.strokeWidth / 2f
-                rect.set(0f, topEdge.toFloat(), w.toFloat(), h.toFloat())
-                inner.set(half, topEdge + half, w - half, h - half)
+                rect.set(0f, topEdge.toFloat(), w.toFloat(), h + bottomExtend)
+                inner.set(half, topEdge + half, w - half, h + bottomExtend - half)
             } else dirty = true
             invalidateSelf(); onShapeChanged?.invoke()
         }
@@ -267,6 +269,10 @@ class GlassSurfaceDrawable(
 
     fun setFill(color: Int) { if (fill != color) { fill = color; dirty = true; invalidateSelf() } }
 
+    /** How far the shell shape is extended below the bounds so its bottom corners fall outside the clip (0 = rounded bottom). */
+    val bottomExtend: Float get() = if (squareBottom) radius else 0f
+    private val clipRect = Path()
+
     /** Corner radius of the shell itself (px). */
     val shellRadius: Float get() = radius
 
@@ -300,7 +306,11 @@ class GlassSurfaceDrawable(
         val bw = bounds.width().toFloat(); val bh = bounds.height().toFloat()
         out.rewind()
         pathA.rewind()
-        pathA.addRoundRect(0f, topEdge.toFloat(), bw, bh, radius, radius, Path.Direction.CW)
+        pathA.addRoundRect(0f, topEdge.toFloat(), bw, bh + bottomExtend, radius, radius, Path.Direction.CW)
+        if (bottomExtend > 0f) {      // cut the extended shape back to the bounds: square bottom corners
+            clipRect.rewind(); clipRect.addRect(0f, 0f, bw, bh, Path.Direction.CW)
+            pathA.op(clipRect, Path.Op.INTERSECT)
+        }
         if (!capOn || protrusion() <= 0f) { out.addPath(pathA); return }
         pathB.rewind()
         pathB.addRoundRect(cap.l, cap.t, cap.r, cap.b, cap.radius, cap.radius, Path.Direction.CW)
@@ -354,9 +364,9 @@ class GlassSurfaceDrawable(
         w = bounds.width(); h = bounds.height()
         if (w <= 0 || h <= 0) return
         dirty = false
-        rect.set(0f, topEdge.toFloat(), w.toFloat(), h.toFloat())
+        rect.set(0f, topEdge.toFloat(), w.toFloat(), h + bottomExtend)
         val half = strokePaint.strokeWidth / 2f
-        inner.set(half, topEdge + half, w - half, h - half)
+        inner.set(half, topEdge + half, w - half, h + bottomExtend - half)
 
         val top: Int
         val bottom: Int
@@ -408,6 +418,7 @@ class GlassSurfaceDrawable(
         ensureShader(canvas)
         val save = canvas.save()
         canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
+        if (squareBottom) canvas.clipRect(0f, 0f, w.toFloat(), h.toFloat())
 
         val b = blob
         if (b != null && Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated) {
@@ -484,6 +495,7 @@ class GlassSurfaceDrawable(
         val d = density()
         val save = canvas.save()
         canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
+        if (squareBottom) canvas.clipRect(0f, 0f, w.toFloat(), h.toFloat())
         val merged = capOn && protrusion() > 0f
         val floating = style == Style.FLOATING
         // body: the shell (plus the capsule while it grows out), or a popup card
@@ -575,7 +587,7 @@ class GlassSurfaceDrawable(
     }
 
     override fun getOutline(outline: Outline) {
-        outline.setRoundRect(bounds.left, bounds.top + topEdge, bounds.right, bounds.bottom, radius)
+        outline.setRoundRect(bounds.left, bounds.top + topEdge, bounds.right, bounds.bottom + bottomExtend.toInt(), radius)
         outline.alpha = 1f
     }
 

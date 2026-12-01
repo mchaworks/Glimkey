@@ -58,6 +58,15 @@ Every theme remembers its own key shape and spacing.
 - Optional number row, key hints, one-handed mode, and iOS or Gboard layout
 - Action key adapts to the field: go, search, send, done or next
 
+## Extras
+
+Everything under Settings › Extras is off by default, so the keyboard stays clean.
+
+- **Snippets:** type a shortcut such as `;mail` and a space to insert your saved text
+- **Calculator:** a strip button panel built like Text editing; Insert types the result
+- **Weekly recap:** your week in typing against last week, with 12 achievements and a Share button. Counts only, never your text
+- **Extra letters:** Turkish (ş ğ ı) and Polish (ą ć ę ł ń ś ź ż) letters on long-press
+
 ## Install
 
 1. Download the latest APK from [Releases](https://github.com/mchaworks/Glimkey/releases/latest). The latest build is always published there as **v1**, automatically.

@@ -267,7 +267,7 @@ class TapFxBackView(ctx: Context, private val t: KbTokens) : View(ctx) {
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(resolveSize(0, w), resolveSize(0, h))
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-        clip.reset(); clip.addRoundRect(0f, 0f, w.toFloat(), h.toFloat(), t.containerRadius, t.containerRadius, Path.Direction.CW)
+        clip.reset(); clip.addRoundRect(0f, 0f, w.toFloat(), h + t.containerRadius, t.containerRadius, t.containerRadius, Path.Direction.CW)   // taller than the view: the bottom corners are square
     }
 
     private fun r(lo: Float, hi: Float) = lo + rnd.nextFloat() * (hi - lo)

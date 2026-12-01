@@ -211,7 +211,7 @@ class KbTokens(ctx0: Context, val theme: KbTheme = KbTheme.current(ctx0)) {
      * Also supplies the rounded outline used for clipping and for the window-blur mask.
      */
     fun shell(fill: Int = glassFill): GlassSurfaceDrawable =
-        GlassSurfaceDrawable(this, containerRadius, fill, GlassSurfaceDrawable.Style.SHELL, isGlass && BackEffect.pressGlow(ctx))   // real blur or flat tint; optional press glow only
+        GlassSurfaceDrawable(this, containerRadius, fill, GlassSurfaceDrawable.Style.SHELL, isGlass && BackEffect.pressGlow(ctx), squareBottom = true)   // real blur or flat tint; optional press glow only
 
     fun stripBackground(): Drawable = GradientDrawable().apply {
         setColor(stripFill); cornerRadius = stripRadius

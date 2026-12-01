@@ -5,6 +5,14 @@ object Changelog {
     class Entry(val title: String, val notes: List<String>)
 
     val entries = listOf(
+        Entry("Extras", listOf(
+            "New Extras page in Settings. Everything in it is off by default, so the keyboard stays clean",
+            "Snippets: type a shortcut like ;mail and a space to insert your saved text",
+            "Calculator: a strip button panel built like Text editing, with Insert to type the result",
+            "Weekly recap: your week in typing against last week, with 12 achievements and a Share button",
+            "Turkish and Polish letters on long-press (ş ğ ı ą ć ę ł ń ś ź ż), switched on per language",
+            "The keyboard's bottom corners are square now, so it sits flush on every screen",
+        )),
         Entry("Glimkey v1", listOf(
             "First stable release: version 1.0",
             "Suggestions now cover 12 languages: English, Indonesian, Spanish, French, German, Portuguese, Italian, Dutch, Turkish, Polish, Swedish and Malay",

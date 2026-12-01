@@ -8,6 +8,7 @@ internal enum class StripFeature(val id: String, val label: String, val icon: In
     CLIPBOARD("clipboard", "Clipboard", R.drawable.ic_clipboard),
     NOTES("notes", "Notes", R.drawable.ic_notes),
     TEXT_EDIT("text_edit", "Text editing", R.drawable.ic_text_edit),
+    CALC("calc", "Calculator", R.drawable.ic_calculator),
     EMOJI("emoji", "Emoji", R.drawable.ic_emoji),
     REPEAT("repeat", "Repeat last line", R.drawable.ic_redo),
     SETTINGS("settings", "Settings", R.drawable.ic_settings);
@@ -18,6 +19,7 @@ internal enum class StripFeature(val id: String, val label: String, val icon: In
             values().filter {
                 (it != TRANSLATE || Prefs.bool(c, "translate", false)) &&
                 (it != REPEAT || Prefs.bool(c, "repeat_last", false)) &&
+                (it != CALC || Prefs.bool(c, "calc", false)) &&
                 (it != EMOJI || (Prefs.bool(c, "emoji", true) && Prefs.str(c, "emoji_pos", "capsule") == "capsule"))
             }
 

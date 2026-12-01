@@ -39,6 +39,7 @@ class SettingsActivity : Activity() {
         HOME("Glimkey", ""),
         TYPING("Typing", "Suggestions, auto-correction, cursor, key timing, stats", R.drawable.ic_set_typing),
         TRANSLATE("Translation", "Translate button, service, target language", R.drawable.ic_translate),
+        EXTRAS("Extras", "Snippets, calculator, weekly recap, extra letters", R.drawable.ic_set_extras),
         APPEARANCE("Appearance", "Theme, colors, glass, key size and shape, effects", R.drawable.ic_set_palette),
         LOOK_THEME("Theme & mode", "Keyboard theme, light / dark", R.drawable.ic_set_theme, parent = APPEARANCE),
         LOOK_COLOR("Colors", "Accent color, three-tone accent", R.drawable.ic_set_look, parent = APPEARANCE),
@@ -158,6 +159,24 @@ class SettingsActivity : Activity() {
             },
             Item(Page.TRANSLATE, "API key", "translate libre key token", group = "Service", visible = { translateOn() && Translator.provider(this) == Translator.Provider.LIBRE }) {
                 ui.value("API key", if (Prefs.str(this, "tr_key", "").isEmpty()) "Optional" else "Set") { editText("API key", "tr_key", true) }
+            },
+            Item(Page.EXTRAS, "Snippets", "snippets text shortcut expand abbreviation macro replace email", group = "Snippets") {
+                ui.toggle("Snippets", "Type a shortcut like ;mail and a space to swap in your saved text. Never in password fields.", Snippets.PREF, false) { renderBody(animate = true) }
+            },
+            Item(Page.EXTRAS, "Manage snippets", "snippets shortcuts add edit delete list", group = "Snippets", visible = { Snippets.enabled(this) }) {
+                ui.value("Manage snippets", "${Snippets.all(this).size} saved") { showSnippets() }
+            },
+            Item(Page.EXTRAS, "Calculator", "calculator math calc strip button panel", group = "Calculator") {
+                ui.toggle("Calculator", "Adds a calculator to the strip button. Hold or swipe the button to switch to it.", "calc", false) { renderBody() }
+            },
+            Item(Page.EXTRAS, "Weekly recap", "typing wrapped week recap achievements stats share streak", group = "Weekly recap") {
+                ui.link("Weekly recap", "Your week in typing, with achievements") { showWrapped() }
+            },
+            Item(Page.EXTRAS, "Turkish letters", "turkish ş ğ ı long press hold alternate extra letters accents", group = "Extra letters") {
+                ui.toggle("Turkish letters", "ş, ğ and ı when you hold S, G and I", "alts_tr", false)
+            },
+            Item(Page.EXTRAS, "Polish letters", "polish ą ć ę ł ń ś ź ż long press hold alternate extra letters accents", group = "Extra letters") {
+                ui.toggle("Polish letters", "ą, ć, ę, ł, ń, ś, ź and ż when you hold their keys", "alts_pl", false)
             },
             Item(Page.LOOK_THEME, "Theme", "theme style paper terminal mechanical liquid glass skin look") {
                 ui.themePicker { refreshPreview(); renderBody() }
@@ -1011,7 +1030,7 @@ class SettingsActivity : Activity() {
                 LinearLayout.LayoutParams(0, Metrics.BUTTON_H.dp, 1f).apply { marginStart = 6.dp })
         }, ui.lp())
         body.addView(ui.section("Settings"))
-        body.addView(ui.box(listOf(Page.APPEARANCE, Page.LAYOUT, Page.TYPING, Page.FEEDBACK, Page.TRANSLATE)
+        body.addView(ui.box(listOf(Page.APPEARANCE, Page.LAYOUT, Page.TYPING, Page.FEEDBACK, Page.TRANSLATE, Page.EXTRAS)
             .map { p -> pageLink(p) }, inset = ui.tileInset), ui.lp())
         tryHeader = ui.section("Try it").also { body.addView(it) }
         val (wrap, input) = ui.testField(); testInput = input
@@ -1030,6 +1049,96 @@ class SettingsActivity : Activity() {
             .setPositiveButton("Close", null)
             .setNegativeButton("Reset") { _, _ -> TypingStats.reset(this) }
             .show())
+    }
+
+    // ---- Extras: snippets manager and weekly recap ----
+    private fun showSnippets() {
+        val l = Snippets.all(this)
+        val b = ui.dialog("Snippets")
+        if (l.isEmpty()) b.setMessage("No snippets yet. Add one, then type its shortcut and a space in any field.")
+        else b.setItems(l.map { it.key + "   →   " + it.text.replace('\n', ' ').take(40) }.toTypedArray()) { _, i -> editSnippet(l[i]) }
+        ui.tint(b.setPositiveButton("Add") { _, _ -> editSnippet(null) }.setNegativeButton("Close", null).show())
+    }
+
+    private fun editSnippet(old: Snippets.Snippet?) {
+        val key = android.widget.EditText(this).apply { hint = ";mail"; setText(old?.key ?: ""); setSingleLine(); setTextColor(ui.onSurface) }
+        val text = android.widget.EditText(this).apply { hint = "Text to insert"; setText(old?.text ?: ""); minLines = 2; setTextColor(ui.onSurface) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24.dp, 8.dp, 24.dp, 0); addView(key); addView(text) }
+        val b = ui.dialog(if (old == null) "New snippet" else "Edit snippet").setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                if (!Snippets.put(this, key.text.toString(), text.text.toString(), old?.key))
+                    android.widget.Toast.makeText(this, "Needs a shortcut and some text", android.widget.Toast.LENGTH_SHORT).show()
+                showSnippets(); renderBody()
+            }
+            .setNegativeButton("Cancel") { _, _ -> showSnippets() }
+        if (old != null) b.setNeutralButton("Delete") { _, _ -> Snippets.remove(this, old.key); showSnippets(); renderBody() }
+        ui.tint(b.show())
+    }
+
+    private fun showWrapped() {
+        val face = ResourcesCompat.getFont(this, R.font.gsr_bold)
+        fun tv(t: String, size: Float, color: Int, bold: Boolean = false, top: Int = 0) = TextView(this).apply {
+            text = t; textSize = size; setTextColor(color); if (bold && face != null) typeface = face
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = top }
+        }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24.dp, 8.dp, 24.dp, 8.dp) }
+        val scroll = ScrollView(this).apply { addView(col) }
+        val w = TypingStats.week(this, 0); val p = TypingStats.week(this, 1)
+        if (!TypingStats.enabled(this)) col.addView(tv("Typing stats are off. Turn on Collect typing stats under Typing to get a weekly recap.", 15f, ui.onSurface))
+        else {
+            col.addView(tv("This week · " + Wrapped.range(w), 14f, ui.onSurfaceVar))
+            fun cell(num: String, label: String, delta: String) = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                addView(tv(num, 26f, ui.onSurface, true)); addView(tv(label, 13f, ui.onSurfaceVar))
+                if (delta.isNotEmpty()) addView(tv(delta, 12f, ui.primary))
+            }
+            fun pair(a: View, b: View) = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; addView(a); addView(b)
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = 14.dp }
+            }
+            col.addView(pair(cell(Wrapped.n(w.keys), "keys", Wrapped.delta(w.keys, p.keys)), cell(Wrapped.n(w.words), "words", Wrapped.delta(w.words, p.words))))
+            col.addView(pair(cell(if (w.wpm > 0) "${w.wpm}" else "–", "WPM", Wrapped.delta(w.wpm, p.wpm)),
+                cell(if (w.keys > 0) String.format(java.util.Locale.US, "%.0f%%", w.accuracy) else "–", "keys kept", "")))
+            // seven bars, Monday first; the busiest day is solid, the rest softer
+            val max = (w.days.maxOrNull() ?: 0).coerceAtLeast(1)
+            val bars = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(-1, 88.dp).apply { topMargin = 18.dp }
+            }
+            val anim = animationsOn(this)
+            "MTWTFSS".forEachIndexed { i, d ->
+                val bar = View(this).apply {
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = 6.dp.toFloat(); setColor(ui.primary); alpha = if (w.days[i] == max && w.days[i] > 0) 255 else 110
+                    }
+                    pivotY = (66.dp * (w.days[i].toFloat() / max)).coerceAtLeast(4.dp.toFloat())
+                    if (anim) { scaleY = 0f; animate().scaleY(1f).setStartDelay(i * 40L).setDuration(380).setInterpolator(android.view.animation.DecelerateInterpolator()).start() }
+                }
+                bars.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
+                    addView(bar, LinearLayout.LayoutParams(16.dp, (66.dp * (w.days[i].toFloat() / max)).toInt().coerceAtLeast(4.dp)))
+                    addView(tv("$d", 12f, ui.onSurfaceVar, top = 6.dp))
+                }, LinearLayout.LayoutParams(0, -1, 1f))
+            }
+            col.addView(bars)
+            val facts = listOfNotNull(Wrapped.busiestDay(w)?.let { "Busiest day: $it" }, Wrapped.busiestHour(w)?.let { "Busiest hour: $it" },
+                TypingStats.streak(this).takeIf { it >= 2 }?.let { "Streak: $it days" }, Wrapped.topLetters(w).takeIf { it.isNotEmpty() }?.let { "Top letters: $it" })
+            if (facts.isNotEmpty()) col.addView(tv(facts.joinToString("\n"), 14f, ui.onSurface, top = 16.dp).apply { setLineSpacing(0f, 1.2f) })
+        }
+        val ach = Wrapped.achievements(this)
+        col.addView(tv("Achievements  ${ach.count { it.unlocked }}/${ach.size}", 17f, ui.onSurface, true, 22.dp))
+        val done = ach.filter { it.unlocked }.sortedByDescending { it.isNew }
+        if (done.isEmpty()) col.addView(tv("Nothing unlocked yet. Keep typing.", 14f, ui.onSurfaceVar, top = 8.dp))
+        else col.addView(tv(done.joinToString("\n") { "✓  " + it.ach.title + " · " + it.ach.goal + if (it.isNew) "  NEW" else "" }, 14f, ui.onSurface, top = 8.dp).apply { setLineSpacing(0f, 1.2f) })
+        val next = ach.filter { !it.unlocked }.sortedByDescending { it.value.toFloat() / it.ach.target }.take(2)
+        if (next.isNotEmpty()) col.addView(tv("Next up\n" + next.joinToString("\n") { it.ach.title + " · " + Wrapped.n(it.value) + " / " + Wrapped.n(it.ach.target) }, 13f, ui.onSurfaceVar, top = 12.dp).apply { setLineSpacing(0f, 1.2f) })
+        ui.tint(ui.dialog("Weekly recap").setView(scroll)
+            .setPositiveButton("Share") { _, _ ->
+                startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
+                    .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, Wrapped.shareText(this)), "Share your week"))
+            }
+            .setNegativeButton("Close", null).show())
     }
 
     private fun targetCode() = Prefs.str(this, "tr_target", "").ifEmpty { Languages.defaultTarget(this) }
@@ -1070,6 +1179,7 @@ class SettingsActivity : Activity() {
     private val pageNotes: Map<Page, String> = mapOf(
         Page.LOOK_KEYS to "Key shape and spacing are remembered separately for each theme. Height applies to every theme.",
         Page.FEEDBACK to "Tap effects and the back effect live in Appearance › Effects.",
+        Page.EXTRAS to "Everything here is off by default, so the keyboard stays clean. Snippets and the recap stay on this device. The recap needs typing stats (Typing).",
         Page.TRANSLATE to "Off by default. When it is on, text is sent over the internet only while translate mode is open, to the service you pick. " +
             "Google uses an unofficial public endpoint that can change or stop working without notice; MyMemory has a small free daily limit; " +
             "LibreTranslate needs your own server.",
@@ -1082,6 +1192,7 @@ class SettingsActivity : Activity() {
             Page.TYPING to listOf("suggest", "learn", TypingStats.PREF, "autocap", "keepcaps", "dblspace", "autocorrect", "spaceslide", "cursorloupe",
                 "longpress_ms", "repeat_delay", "repeat_ms", "repeat_last"),
             Page.TRANSLATE to listOf("translate", "tr_provider", "tr_target", "tr_url", "tr_key"),
+            Page.EXTRAS to listOf(Snippets.PREF, "calc", "alts_tr", "alts_pl"),
             Page.LAYOUT to listOf("layout_style", "fieldaware", "numrow", "keyhint", "emoji", "emoji_pos", "onehand", "bottom_pad", "strip_feature"),
             Page.FEEDBACK to listOf("haptic", "haptic_strength", "haptic_style", "haptic_engine", "haptic_keytype", "haptic_adaptive", "haptic_release",
                 "haptic_slide", "sound", "sound_style", "sound_vol"),

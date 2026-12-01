@@ -25,6 +25,8 @@ internal object TypingStats {
     private var pendingBest = 0
     private var pendingDels = 0
     private var pendingWords = 0
+    private val pendingHours = IntArray(24)
+    private val clock = Calendar.getInstance()
 
     fun enabled(c: Context) = Prefs.bool(c, PREF, true)
 
@@ -51,6 +53,7 @@ internal object TypingStats {
         if (burstChars == 0 || now - burstLast > IDLE_MS) { endBurst(); burstStart = now }
         burstLast = now; burstChars++
         pendingKeys++
+        clock.timeInMillis = System.currentTimeMillis(); pendingHours[clock.get(Calendar.HOUR_OF_DAY)]++
         if (s.length == 1) { val l = s[0].lowercaseChar(); if (l in 'a'..'z') pendingLetters[l - 'a']++ }
         if (pendingKeys >= 40) flush(c)
     }
@@ -69,8 +72,66 @@ internal object TypingStats {
         val dk = dayKey(); Prefs.setInt(c, dk, Prefs.int(c, dk, 0) + pendingKeys)
         val l = letters(c); for (i in 0 until 26) l[i] += pendingLetters[i]
         Prefs.setStr(c, "st_letters", l.joinToString(","))
+        // the same counts per week (Monday to Sunday) and per hour of the day, for the weekly recap
+        val wk = "stw_" + weekStart(0)
+        Prefs.setInt(c, wk + "_keys", Prefs.int(c, wk + "_keys", 0) + pendingKeys)
+        Prefs.setInt(c, wk + "_del", Prefs.int(c, wk + "_del", 0) + pendingDels)
+        Prefs.setInt(c, wk + "_words", Prefs.int(c, wk + "_words", 0) + pendingWords)
+        Prefs.setInt(c, wk + "_sec", Prefs.int(c, wk + "_sec", 0) + (pendingMs / 1000L).toInt())
+        if (pendingBest > Prefs.int(c, wk + "_best", 0)) Prefs.setInt(c, wk + "_best", pendingBest)
+        val wl = csv(c, wk + "_l", 26); for (i in 0 until 26) wl[i] += pendingLetters[i]
+        Prefs.setStr(c, wk + "_l", wl.joinToString(","))
+        val wh = csv(c, wk + "_h", 24); val ah = csv(c, "st_hours", 24)
+        for (i in 0 until 24) { wh[i] += pendingHours[i]; ah[i] += pendingHours[i] }
+        Prefs.setStr(c, wk + "_h", wh.joinToString(",")); Prefs.setStr(c, "st_hours", ah.joinToString(","))
         pendingKeys = 0; pendingDels = 0; pendingWords = 0; pendingMs = 0L; pendingBest = 0
-        pendingLetters.fill(0)
+        pendingLetters.fill(0); pendingHours.fill(0)
+    }
+
+    private fun csv(c: Context, k: String, n: Int): IntArray {
+        val a = IntArray(n)
+        Prefs.str(c, k, "").split(",").forEachIndexed { i, s -> if (i < n) a[i] = s.toIntOrNull() ?: 0 }
+        return a
+    }
+
+    /** yyyyMMdd of the Monday that starts the week [back] weeks ago (0 = this week). */
+    private fun weekStart(back: Int): String {
+        val cal = Calendar.getInstance()
+        cal.add(Calendar.DAY_OF_YEAR, -7 * back)
+        cal.add(Calendar.DAY_OF_YEAR, -((cal.get(Calendar.DAY_OF_WEEK) + 5) % 7))
+        return SimpleDateFormat("yyyyMMdd", Locale.US).format(cal.time)
+    }
+
+    /** One week of counts. [days] is keys per day, Monday first. */
+    class Week(val start: Date, val keys: Int, val words: Int, val dels: Int, val sec: Int, val best: Int,
+               val letters: IntArray, val hours: IntArray, val days: IntArray) {
+        val wpm get() = if (sec >= 20) ((keys / 5f) / (sec / 60f)).toInt() else 0
+        val accuracy get() = if (keys == 0) 0f else (100f * (1f - dels.toFloat() / keys)).coerceIn(0f, 100f)
+    }
+
+    fun week(c: Context, back: Int): Week {
+        flush(c)
+        val st = weekStart(back); val wk = "stw_$st"
+        val fmt = SimpleDateFormat("yyyyMMdd", Locale.US)
+        val start = fmt.parse(st) ?: Date()
+        val days = IntArray(7) { i ->
+            val cal = Calendar.getInstance(); cal.time = start; cal.add(Calendar.DAY_OF_YEAR, i)
+            Prefs.int(c, "st_d_" + fmt.format(cal.time), 0)
+        }
+        return Week(start, Prefs.int(c, wk + "_keys", 0), Prefs.int(c, wk + "_words", 0), Prefs.int(c, wk + "_del", 0),
+            Prefs.int(c, wk + "_sec", 0), Prefs.int(c, wk + "_best", 0), csv(c, wk + "_l", 26), csv(c, wk + "_h", 24), days)
+    }
+
+    /** Keys typed in the hours [from, to) over all time (night owl / early bird). */
+    fun hoursKeys(c: Context, from: Int, to: Int): Int { val h = csv(c, "st_hours", 24); var n = 0; for (i in from until to) n += h[i]; return n }
+
+    /** Days in a row with typing, counted back from today (today may still be empty). */
+    fun streak(c: Context): Int {
+        var n = 0
+        for (i in 0 until 400) {
+            if (Prefs.int(c, dayKey(i), 0) > 0) n++ else if (i > 0) break
+        }
+        return n
     }
 
     private fun letters(c: Context): IntArray {
@@ -83,7 +144,9 @@ internal object TypingStats {
         pendingKeys = 0; pendingDels = 0; pendingWords = 0; pendingMs = 0L; pendingBest = 0; pendingLetters.fill(0); burstChars = 0
         for (k in listOf("st_keys", "st_del", "st_words", "st_sec", "st_best")) Prefs.setInt(c, k, 0)
         Prefs.setStr(c, "st_letters", "")
-        for (i in 0 until 14) Prefs.setInt(c, dayKey(i), 0)
+        for (i in 0 until 400) Prefs.setInt(c, dayKey(i), 0)
+        pendingHours.fill(0); Prefs.setStr(c, "st_hours", ""); Prefs.setStr(c, "ach", "")
+        for (b in 0 until 60) { val wk = "stw_" + weekStart(b); Prefs.remove(c, listOf("_keys", "_del", "_words", "_sec", "_best", "_l", "_h").map { wk + it }) }
     }
 
     /** Plain-text report for the Settings dialog. */

@@ -197,7 +197,7 @@ class PillboardService : InputMethodService() {
             // the glass is drawn by the host (it also covers the capsule); the shell view only clips its keys to the rounded shape
             outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(v: View, outline: android.graphics.Outline) {
-                    outline.setRoundRect(0, shellTop, v.width, v.height, radius)
+                    outline.setRoundRect(0, shellTop, v.width, v.height + radius.toInt(), radius)
                 }
             }
             clipToOutline = true
@@ -211,7 +211,7 @@ class PillboardService : InputMethodService() {
             addView(fx, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))      // tap effects: above the keys, never touchable
         }
         host = h
-        refraction = ShellRefraction(r, tokens.containerRadius)
+        refraction = ShellRefraction(r, tokens.containerRadius, squareBottom = true)
         // Keep keys clear of the system navigation bar (fixes overlap on edge-to-edge Android 15+)
         setupEdgeToEdgeWindow()
         ViewCompat.setOnApplyWindowInsetsListener(r) { _, insets ->
@@ -515,7 +515,7 @@ class PillboardService : InputMethodService() {
         else null
         r.removeAllViews()
         letterKeys.clear(); shiftKey = null; pageKey = null
-        if (panel != Panel.NONE) { strip = null; emojiGrid = null; r.addView(when (panel) { Panel.CLIPBOARD -> buildClipPanel(); Panel.NOTES -> buildNotesPanel(); Panel.NOTE_VIEW -> buildNoteViewPanel(); else -> buildEditPanel() }); return }
+        if (panel != Panel.NONE) { strip = null; emojiGrid = null; r.addView(when (panel) { Panel.CLIPBOARD -> buildClipPanel(); Panel.NOTES -> buildNotesPanel(); Panel.NOTE_VIEW -> buildNoteViewPanel(); Panel.CALC -> buildCalcPanel(); else -> buildEditPanel() }); return }
         val keyH = keyHeight()
         val gb = Prefs.gboard(this)
         val numLabel = if (gb) "?123" else "123"
@@ -691,7 +691,7 @@ class PillboardService : InputMethodService() {
 
 
     // ---- panels (clipboard, text editing): the shell's whole content is replaced with Blur Replace ----
-    private enum class Panel { NONE, CLIPBOARD, NOTES, NOTE_VIEW, EDIT }
+    private enum class Panel { NONE, CLIPBOARD, NOTES, NOTE_VIEW, EDIT, CALC }
     private var panel = Panel.NONE
     private var panelH = 0
     private var swapAnim: android.animation.ValueAnimator? = null
@@ -1382,6 +1382,100 @@ class PillboardService : InputMethodService() {
         refreshEdit()
     }
 
+    // ---- calculator: a panel like Text editing, keys on the same grid, the result is typed into the field with Insert ----
+    private val calcExpr = StringBuilder()
+    private var calcDone = false
+    private var calcTitle: TextView? = null
+
+    private fun calcOp(ch: Char) = ch == '+' || ch == '−' || ch == '×' || ch == '÷' || ch == '-'
+    private fun calcShow() { calcTitle?.text = if (calcExpr.isEmpty()) "0" else calcExpr.toString() }
+
+    private fun calcPress(k: String) {
+        if (calcDone && k.length == 1 && (k[0].isDigit() || k[0] == '.')) { calcExpr.setLength(0) }
+        if (calcDone && k != "=") calcDone = false
+        when (k) {
+            "C" -> calcExpr.setLength(0)
+            "⌫" -> if (calcExpr.isNotEmpty()) calcExpr.setLength(calcExpr.length - 1)
+            "=" -> {
+                val v = Calc.eval(calcExpr.toString().trimEnd('+', '−', '×', '÷', '-'))
+                if (v == null) { if (calcExpr.isNotEmpty()) calcTitle?.text = "Error"; return }
+                val r = Calc.format(v); calcExpr.setLength(0); calcExpr.append(r); calcDone = true
+            }
+            "%" -> if (calcExpr.isNotEmpty() && calcExpr.last().isDigit()) calcExpr.append('%')
+            "+", "−", "×", "÷" -> {
+                if (calcExpr.isEmpty()) { if (k == "−") calcExpr.append('−') }
+                else if (calcOp(calcExpr.last())) { if (calcExpr.length > 1) { calcExpr.setLength(calcExpr.length - 1); calcExpr.append(k) } }
+                else calcExpr.append(k)
+            }
+            "." -> {
+                val cur = calcExpr.substring(calcExpr.indexOfLast { calcOp(it) } + 1)
+                if (!cur.contains('.')) calcExpr.append(if (cur.isEmpty()) "0." else ".")
+            }
+            else -> calcExpr.append(k)
+        }
+        calcShow()
+    }
+
+    private fun calcInsert() {
+        val v = Calc.eval(calcExpr.toString().trimEnd('+', '−', '×', '÷', '-')) ?: return
+        currentInputConnection?.commitText(Calc.format(v), 1)
+        afterEdit(); closePanel()
+    }
+
+    private fun buildCalcPanel() = LinearLayout(themed).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, panelH)
+        val bar = panelBar("0", "Insert", onAction = { calcInsert() })
+        calcTitle = (bar.getChildAt(1) as TextView).apply {
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END; textSize = 22f; maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.START
+        }
+        addView(bar)
+        calcShow()
+        val body = LinearLayout(themed).apply { orientation = LinearLayout.VERTICAL }
+        addView(body, lp(MATCH_PARENT, 0, 1f))
+        body.group(1f, vertical = false) {
+            pk(1f, "C") { calcPress("C") }
+            pk(1f, "Backspace", repeat = true, icon = R.drawable.ic_backspace) { calcPress("⌫") }
+            pk(1f, "%") { calcPress("%") }
+            pk(1f, "÷") { calcPress("÷") }
+        }
+        for (row in listOf(listOf("7", "8", "9", "×"), listOf("4", "5", "6", "−"), listOf("1", "2", "3", "+"))) {
+            body.group(1f, vertical = false) {
+                row.forEach { k -> pk(1f, k, if (k[0].isDigit()) KeyStyle.LETTER else KeyStyle.SPECIAL) { calcPress(k) } }
+            }
+        }
+        body.group(1f, vertical = false) {
+            pk(2f, "0", KeyStyle.LETTER) { calcPress("0") }
+            pk(1f, ".", KeyStyle.LETTER) { calcPress(".") }
+            pk(1f, "=", KeyStyle.ACCENT) { calcPress("=") }
+        }
+    }
+
+    /** Long-press alternates of a letter key: the built-in Latin set, plus Turkish / Polish letters when switched on in Settings > Extras. */
+    private fun letterAlts(base: String, upper: Boolean): List<String> {
+        val extra = ArrayList<String>()
+        if (Prefs.bool(this, "alts_tr", false)) when (base) { "s" -> extra.add("ş"); "g" -> extra.add("ğ"); "i" -> extra.add("ı") }
+        if (Prefs.bool(this, "alts_pl", false)) when (base) {
+            "a" -> extra.add("ą"); "c" -> extra.add("ć"); "e" -> extra.add("ę"); "l" -> extra.add("ł"); "n" -> extra.add("ń")
+            "s" -> extra.add("ś"); "z" -> { extra.add("ź"); extra.add("ż") }
+        }
+        return (extra + (ALTS[base] ?: emptyList())).distinct().map { if (!upper) it else if (it == "ı") "İ" else it.uppercase() }
+    }
+
+    /** ;shortcut + space becomes the saved text (Settings > Extras > Snippets). */
+    private fun snippetExpand(ic: android.view.inputmethod.InputConnection): Boolean {
+        val before = ic.getTextBeforeCursor(48, 0)?.toString() ?: return false
+        val token = before.takeLastWhile { !it.isWhitespace() }
+        if (token.length < 2 || token[0].isLetterOrDigit()) return false
+        val sn = Snippets.find(this, token) ?: return false
+        ic.deleteSurroundingText(token.length, 0)
+        ic.commitText(sn.text + " ", 1)
+        lineBuf.setLength((lineBuf.length - token.length).coerceAtLeast(0)); lineBuf.append(sn.text).append(' ')
+        lastFix = null
+        return true
+    }
+
     /** Arrow / home / end; with Select on, Shift is held so the selection grows instead of the caret moving. */
     private fun moveKey(code: Int) {
         val ic = currentInputConnection ?: return
@@ -1992,6 +2086,7 @@ class PillboardService : InputMethodService() {
         StripFeature.CLIPBOARD -> openPanel(Panel.CLIPBOARD)
         StripFeature.NOTES -> openPanel(Panel.NOTES)
         StripFeature.TEXT_EDIT -> openPanel(Panel.EDIT)
+        StripFeature.CALC -> { calcExpr.setLength(0); calcDone = false; openPanel(Panel.CALC) }
         StripFeature.EMOJI -> setEmoji(true)
         StripFeature.REPEAT -> repeatLast()
         StripFeature.SETTINGS -> openApp()
@@ -2497,10 +2592,7 @@ class PillboardService : InputMethodService() {
             val kv = holder[0]!!
             if (!symbols && c.isLetter()) {
                 letterKeys.add(kv)
-                kv.altsFor = { l ->
-                    val base = l.lowercase()
-                    ALTS[base]?.map { if (l != base) it.uppercase() else it } ?: emptyList()
-                }
+                kv.altsFor = { l -> val base = l.lowercase(); letterAlts(base, l != base) }
                 // optional Gboard-style hint: a small symbol on the key, hold to type it (replaces the accent popup on that key)
                 if (Prefs.bool(this@PillboardService, "keyhint", false)) {
                     kv.hintChar = keyHint(c, Prefs.bool(this@PillboardService, "numrow", false))
@@ -2890,6 +2982,7 @@ class PillboardService : InputMethodService() {
             if (ic.getTextBeforeCursor(1, 0)?.lastOrNull()?.isLetterOrDigit() == true) TypingStats.word(this)
             TypingStats.key(this, " ")
         }
+        if (!mid && Snippets.enabled(this) && rewriteAllowed() && snippetExpand(ic)) { afterEdit(); return }
         if (!mid && Prefs.bool(this, "autocorrect", true) && rewriteAllowed() && autoCorrect(ic, c)) { afterEdit(); return }
         if (!mid) learnWord(c)
         lastFix = null

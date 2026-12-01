@@ -121,7 +121,7 @@ internal class RefractionLayer {
  * Keeps one [RefractionLayer] attached to the keyboard shell view while the "Liquid refraction" setting is on and
  * the platform supports it. Safe to call [update] repeatedly; it is a no-op below API 33.
  */
-internal class ShellRefraction(private val view: View, private val radius: Float) {
+internal class ShellRefraction(private val view: View, private val radius: Float, private val squareBottom: Boolean = false) {
     private var layer: RefractionLayer? = null
     private var enabled = false
     private val listener = View.OnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob ->
@@ -139,7 +139,7 @@ internal class ShellRefraction(private val view: View, private val radius: Float
         if (Build.VERSION.SDK_INT < 33) return
         if (!enabled) { layer?.clear(view); return }
         val l = layer ?: RefractionShader.create().also { layer = it } ?: return
-        l.apply(view, view.width, view.height, radius, view.resources.displayMetrics.density)
+        l.apply(view, view.width, view.height + if (squareBottom) radius.toInt() else 0, radius, view.resources.displayMetrics.density)
     }
 
     fun release() {
