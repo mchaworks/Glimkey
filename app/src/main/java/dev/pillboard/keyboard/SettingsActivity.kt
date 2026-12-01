@@ -344,6 +344,9 @@ class SettingsActivity : Activity() {
             Item(Page.ABOUT, "Report an issue", "bug feedback github issue problem") {
                 ui.link("Report an issue", "Something broken or missing", icon = R.drawable.ic_set_info, tone = 1) { openUrl("$REPO/issues") }
             },
+            Item(Page.ABOUT, "Changelog", "changelog whats new updates history release notes") {
+                ui.link("Changelog", "What changed in each build", icon = R.drawable.ic_set_update, tone = 2) { showChangelog(true) }
+            },
             Item(Page.ABOUT, "License", "mit open source licence") { ui.info("License", "MIT") },
             Item(Page.ABOUT, "Font", "google sans rounded ofl typeface licence") { ui.info("Font", "Google Sans Rounded · OFL 1.1") },
             Item(Page.ABOUT, "Key sounds", "mechvibes ios sound packs credits audio") { ui.info("Key sounds", "Mechvibes packs · iOS-style") },
@@ -450,6 +453,7 @@ class SettingsActivity : Activity() {
         body.addView(ui.section("Builds"))
         val rows = mutableListOf<View>(ui.info("Installed", "Build $mine · ${versionName()}"))
         if (upd == Upd.AVAILABLE || upd == Upd.UP_TO_DATE || upd == Upd.DOWNLOADING || upd == Upd.READY) rows += ui.info("Latest", "Build $updBuild" + if (updDate.isNotEmpty()) " · $updDate" else "")
+        rows += ui.link("Changelog", "What changed in each build", icon = R.drawable.ic_set_update, tone = 2) { showChangelog(true) }
         body.addView(ui.box(rows), ui.lp())
         body.addView(ui.note("Glimkey only goes online on this page, to read and download releases from github.com. Nothing about you is sent.", top = 12.dp))
         if (upd == Upd.IDLE) body.post { if (page == Page.UPDATE) checkUpdate() }
@@ -462,6 +466,30 @@ class SettingsActivity : Activity() {
         .map { it.drop(2).replace(Regex("\\s+by @\\S+.*$"), "").replace(Regex("\\s+in https?://\\S+.*$"), "").trim() }
         .filter { it.isNotEmpty() }
         .take(6)
+
+    // ---- Changelog: a sheet with the newest entry once after an update, or every entry on request ----
+    private fun maybeShowWhatsNew() {
+        val cur = buildCode(); val seen = Prefs.int(this, "seen_build", 0)
+        if (cur <= 0 || seen == cur) return
+        Prefs.setInt(this, "seen_build", cur)
+        val fresh = try { packageManager.getPackageInfo(packageName, 0).let { it.firstInstallTime == it.lastUpdateTime } } catch (_: Exception) { true }
+        if (seen == 0 && fresh) return                     // a brand-new install has nothing to catch up on
+        content.postDelayed({ if (!isDestroyed && !isFinishing) showChangelog(false) }, 700)
+    }
+
+    private fun showChangelog(all: Boolean) {
+        val bold = ResourcesCompat.getFont(this, R.font.gsr_bold)
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24.dp, 8.dp, 24.dp, 0) }
+        Changelog.text(all).forEachIndexed { i, e ->
+            col.addView(TextView(this).apply { text = e.title; textSize = 16f; setTextColor(ui.primary); bold?.let { typeface = it } },
+                LinearLayout.LayoutParams(-2, -2).apply { topMargin = if (i == 0) 0 else 20.dp })
+            col.addView(TextView(this).apply {
+                text = e.notes.joinToString("\n") { "•  $it" }; textSize = 15f; setLineSpacing(0f, 1.2f); setTextColor(ui.onSurface)
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 8.dp })
+        }
+        ui.tint(ui.dialog(if (all) "Changelog" else "What's new").setView(android.widget.ScrollView(this).apply { addView(col) })
+            .setPositiveButton("Close", null).show())
+    }
 
     private fun startDownload() {
         if (!updIsApk) { openUrl(updUrl); return }
@@ -665,6 +693,7 @@ class SettingsActivity : Activity() {
             insets
         }
         renderPage()
+        maybeShowWhatsNew()
         scroll.doOnLayout { splashReady = true }      // rows are laid out: the splash can let go
         searchBar.post { (searchBar as? GlassBar)?.pulse(900) }
         if (savedInstanceState != null) {
@@ -924,7 +953,7 @@ class SettingsActivity : Activity() {
             page == Page.UPDATE -> updatePage()
             page == Page.ABOUT -> {
                 body.addView(ui.section("Project"))
-                body.addView(ui.box(listOf(aboutItem("Source code"), aboutItem("Report an issue")), inset = ui.tileInset), ui.lp())
+                body.addView(ui.box(listOf(aboutItem("Changelog"), aboutItem("Source code"), aboutItem("Report an issue")), inset = ui.tileInset), ui.lp())
                 body.addView(ui.section("Legal and credits"))
                 body.addView(ui.box(listOf(aboutItem("License"), aboutItem("Font"), aboutItem("Key sounds"))), ui.lp())
                 body.addView(ui.note("Version ${versionName()} · Made with care, on-device only. Nothing you type leaves your phone unless Translation is on.", top = 12.dp))
