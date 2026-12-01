@@ -441,6 +441,7 @@ class SettingsActivity : Activity() {
             addView(stack, LinearLayout.LayoutParams(-1, 0, 1f))
         }
         window.setBackgroundDrawable(ColorDrawable(ui.pageBg))
+        window.statusBarColor = android.graphics.Color.TRANSPARENT; window.navigationBarColor = android.graphics.Color.TRANSPARENT
         setContentView(rootCol)
         WindowCompat.getInsetsController(window, rootCol).apply { isAppearanceLightStatusBars = !ui.night; isAppearanceLightNavigationBars = !ui.night }
         // Edge-to-edge (targetSdk 35): the nav bar sits under the status bar; the list pads by the nav bar / keyboard (IME)
@@ -448,7 +449,11 @@ class SettingsActivity : Activity() {
         ViewCompat.setOnApplyWindowInsetsListener(rootCol) { _, insets ->
             val b = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            rootCol.setPadding(0, b.top, 0, 0)
+            rootCol.setPadding(0, 0, 0, 0)          // full screen: the page runs under the status bar
+            insetTop = b.top
+            (nav.layoutParams as FrameLayout.LayoutParams).topMargin = insetTop   // header capsule sits just below the status bar
+            nav.requestLayout()
+            applyTopPad()
             insetBottom = maxOf(b.bottom, ime.bottom)
             (searchBar.layoutParams as FrameLayout.LayoutParams).bottomMargin = insetBottom + 12.dp   // rides above the keyboard
             searchBar.requestLayout()
@@ -484,7 +489,7 @@ class SettingsActivity : Activity() {
      * start below the nav (under the pinned preview when there is one) and keep their soft top fade.
      */
     private fun applyTopPad() {
-        val nh = Metrics.NAV_H.dp
+        val nh = Metrics.NAV_H.dp + insetTop
         val home = page == Page.HOME
         val hasPreview = pinned.visibility == View.VISIBLE
         pinned.setPadding(Metrics.PAGE_PAD.dp, nh + 2.dp, Metrics.PAGE_PAD.dp, 10.dp)
@@ -492,6 +497,8 @@ class SettingsActivity : Activity() {
         scroll.clipToPadding = !home
         scroll.isVerticalFadingEdgeEnabled = !home
     }
+
+    private var insetTop = 0
 
     private fun setSearchText(t: String) { searchSilent = true; searchInput.setText(t); searchSilent = false }
 

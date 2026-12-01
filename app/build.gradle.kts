@@ -6,7 +6,7 @@ android {
     namespace = "dev.pillboard.keyboard"
     compileSdk = 35
     defaultConfig {
-        applicationId = "dev.pillboard.keyboard"
+        applicationId = "dev.glimkey.keyboard"
         minSdk = 26
         targetSdk = 35
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
@@ -17,13 +17,22 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    // fixed key committed in the repo: every CI build is signed the same, so new builds update the old one instead of "conflicting"
+    signingConfigs {
+        create("glimkey") {
+            storeFile = file("glimkey.jks")
+            storePassword = "glimkey"
+            keyAlias = "glimkey"
+            keyPassword = "glimkey"
+        }
+    }
     buildTypes {
         // same code as debug, but not debuggable: ART optimises it fully, so the keyboard runs smoother and lighter
         release {
             isDebuggable = false
             isMinifyEnabled = false
             isShrinkResources = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("glimkey")
         }
     }
     lint { checkReleaseBuilds = false }
