@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import androidx.core.view.doOnLayout
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import android.os.SystemClock
 import android.graphics.drawable.ColorDrawable
 import android.widget.FrameLayout
 import com.example.liquidglass.LiquidGlassView
@@ -18,6 +20,7 @@ import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -71,6 +74,10 @@ class SettingsActivity : Activity() {
     private lateinit var navBrand: View      // Home: logo + name as a glass capsule, in place of the large title
     private lateinit var navMore: View       // Home: round glass "more" button (opens About)
     private lateinit var navTitle: BlurTextView
+    private lateinit var navLogo: ImageView     // the mark in the brand capsule: the opening flies the splash logo onto it
+    private lateinit var menuRoot: FrameLayout  // the window-sized stack: the top-right menu grows out of its button inside it
+    private var menu: MenuMorph? = null
+    private var splashReady = false
     private lateinit var searchBar: View          // iOS 26: a glass capsule floating at the bottom of Home
     private lateinit var searchInput: EditText
     private var searchSilent = false               // true while the code (not the user) edits the field
@@ -112,6 +119,9 @@ class SettingsActivity : Activity() {
                 ui.toggle("Learn from typing", "Remembers your words and word pairs on this device only. Never in password, email, web address or incognito fields.", "learn", true)
             },
             Item(Page.TYPING, "Auto-capitalization", "capital sentence shift", group = "Writing") { ui.toggle("Auto-capitalization", "Capital letter at the start of sentences", "autocap", true) },
+            Item(Page.TYPING, "Keep Shift on 123", "caps lock shift numbers symbols abc 123 switch stay", group = "Writing") {
+                ui.toggle("Keep Shift on 123", "Shift and Caps lock stay on when you switch to numbers and back. Off: they end when you return to ABC", "keepcaps", true)
+            },
             Item(Page.TYPING, "Double-space period", "dot full stop", group = "Writing") { ui.toggle("Double-space period", "Tap space twice to insert a period", "dblspace", true) },
             Item(Page.TYPING, "Repeat last line", "again redo termux command previous enter strip button", group = "Writing") {
                 ui.toggle("Repeat last line", "Adds a strip button action that types the last line you sent with Enter again. Pick it under Layout > Strip button", "repeat_last", false) { renderBody() }
@@ -362,6 +372,19 @@ class SettingsActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val bootAt = SystemClock.uptimeMillis()
+        val cold = savedInstanceState == null          // a recreate (accent / mode change) must not hold the screen
+        val splash = installSplashScreen()             // sets the post-splash theme: our own setTheme below comes after it
+        splash.setKeepOnScreenCondition { val t = SystemClock.uptimeMillis() - bootAt; cold && t < Opening.MAX_MS && !(splashReady && t >= Opening.MIN_MS) }
+        splash.setOnExitAnimationListener { p ->
+            val home = page == Page.HOME
+            val parts = mutableListOf<View>()
+            parts += if (home) navMore else navBack
+            parts += top
+            for (i in 0 until minOf(body.childCount, 12)) parts += body.getChildAt(i)
+            if (home) { parts += searchBar; navBrand.animate().cancel(); navBrand.alpha = 0f }     // the capsule fades in as the logo arrives
+            Opening.play(p, parts, if (home) navLogo else null, if (home) navBrand else null)
+        }
         setTheme(if (Prefs.dynamic(this)) R.style.Theme_Pillboard_App else R.style.Theme_Pillboard_App_Static)
         super.onCreate(savedInstanceState)
         ui = SettingsUi(this)
@@ -383,7 +406,7 @@ class SettingsActivity : Activity() {
             addView(col); isVerticalScrollBarEnabled = false; setBackgroundColor(ui.pageBg)
             isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(24.dp)
         }
-        scroll.setOnScrollChangeListener { _, _, y, _, _ -> updateNav(y); (searchBar as? GlassBar)?.pulse(250) }
+        scroll.setOnScrollChangeListener { _, _, y, _, _ -> updateNav(y); (searchBar as? GlassBar)?.pulse(250); pulseNav(250) }
         nav = buildNav()
         pinned = FrameLayout(this).apply { visibility = View.GONE; setBackgroundColor(ui.pageBg); setPadding(Metrics.PAGE_PAD.dp, 2.dp, Metrics.PAGE_PAD.dp, 10.dp) }
         pageBox = LinearLayout(this).apply {
@@ -406,13 +429,15 @@ class SettingsActivity : Activity() {
         })
         // the search capsule floats over the page (outside [content], so page transitions don't snapshot it)
         val stack = FrameLayout(this).apply {
+            menuRoot = this
             addView(content, FrameLayout.LayoutParams(-1, -1))
+            // the header floats over the page like the search capsule, so its glass bends the rows that scroll under it
+            addView(nav, FrameLayout.LayoutParams(-1, Metrics.NAV_H.dp, Gravity.TOP))
             addView(searchBar, FrameLayout.LayoutParams(-1, Metrics.SEARCH_H.dp, Gravity.BOTTOM).apply { setMargins(Metrics.PAGE_PAD.dp, 0, Metrics.PAGE_PAD.dp, 12.dp) })
         }
         val rootCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(ui.pageBg)
-            addView(nav, LinearLayout.LayoutParams(-1, Metrics.NAV_H.dp))
             addView(stack, LinearLayout.LayoutParams(-1, 0, 1f))
         }
         window.setBackgroundDrawable(ColorDrawable(ui.pageBg))
@@ -435,15 +460,16 @@ class SettingsActivity : Activity() {
             insets
         }
         renderPage()
+        scroll.doOnLayout { splashReady = true }      // rows are laid out: the splash can let go
         searchBar.post { (searchBar as? GlassBar)?.pulse(900) }
         if (savedInstanceState != null) {
             // recreated (accent / mode changed): fade in instead of flashing, and stay where the person was scrolled
             // the glass capsule samples the page under it: while the page is still transparent it would capture a dark grey, so it
             // stays hidden through the fade and glasses in once the page is solid
             val home = page == Page.HOME
-            rootCol.alpha = 0f; if (home) searchBar.alpha = 0f
+            rootCol.alpha = 0f; if (home) { searchBar.alpha = 0f; nav.alpha = 0f }
             rootCol.animate().alpha(1f).setDuration(BlurTextTokens.IN_MS).setInterpolator(BlurTextTokens.inEase).withEndAction {
-                if (home) { searchBar.animate().alpha(1f).setDuration(BlurTextTokens.IN_MS).setInterpolator(BlurTextTokens.inEase).start(); (searchBar as? GlassBar)?.pulse(900) }
+                if (home) { searchBar.animate().alpha(1f).setDuration(BlurTextTokens.IN_MS).setInterpolator(BlurTextTokens.inEase).start(); nav.animate().alpha(1f).setDuration(BlurTextTokens.IN_MS).setInterpolator(BlurTextTokens.inEase).start(); (searchBar as? GlassBar)?.pulse(900); pulseNav(900) }
             }.start()
             val y = savedInstanceState.getInt("scrollY", 0)
             if (y > 0) scroll.doOnLayout { it.scrollTo(0, y) }
@@ -453,35 +479,76 @@ class SettingsActivity : Activity() {
     /** Bottom padding of the list: the system bars / keyboard, plus room for the floating search capsule on Home. */
     private fun applyColPad() = col.setPadding(Metrics.PAGE_PAD.dp, 4.dp, Metrics.PAGE_PAD.dp, insetBottom + 32.dp + if (page == Page.HOME) Metrics.SEARCH_H.dp + 24.dp else 0)
 
+    /**
+     * The nav floats over the page. Home lets the list scroll under the glass header (no fade, no clip); the other pages
+     * start below the nav (under the pinned preview when there is one) and keep their soft top fade.
+     */
+    private fun applyTopPad() {
+        val nh = Metrics.NAV_H.dp
+        val home = page == Page.HOME
+        val hasPreview = pinned.visibility == View.VISIBLE
+        pinned.setPadding(Metrics.PAGE_PAD.dp, nh + 2.dp, Metrics.PAGE_PAD.dp, 10.dp)
+        scroll.setPadding(0, if (hasPreview) 0 else nh, 0, 0)
+        scroll.clipToPadding = !home
+        scroll.isVerticalFadingEdgeEnabled = !home
+    }
+
     private fun setSearchText(t: String) { searchSilent = true; searchInput.setText(t); searchSilent = false }
 
-    private fun buildNav(): FrameLayout = FrameLayout(this).apply {
-        setBackgroundColor(ui.pageBg); clipChildren = false
-        // iOS 26: Back is a round glass button (no text, no bar line); the small title still arrives as the large one scrolls away
-        navBack = LiquidGlassView(context).apply {
-            visibility = View.GONE; contentDescription = "Back"
-            cornerRadius = (Metrics.BACK / 2).dp.toFloat(); bevelWidth = 8.dp.toFloat(); refractionHeight = 8.dp.toFloat()
-            dispersionStrength = 0.08f; glassTint = ui.glassVeil; pressScale = 0.9f
+    /** Round liquid-glass button (same glass as the search capsule). The tap is caught by a child, so it never depends on the glass view's own touch handling. */
+    private fun glassButton(desc: String, icon: Int, onClick: () -> Unit): GlassBar = GlassBar(this, { content }, ui.glassVeil).also { glass ->
+        glass.contentDescription = desc
+        glass.bevelWidth = 12.dp.toFloat(); glass.refractionHeight = 12.dp.toFloat()
+        val tap = FrameLayout(this).apply {
             isClickable = true; isFocusable = true
             addView(ImageView(context).apply {
-                setImageResource(R.drawable.ic_chevron_left); imageTintList = ColorStateList.valueOf(ui.onSurface)
+                setImageResource(icon); imageTintList = ColorStateList.valueOf(ui.onSurface)
             }, FrameLayout.LayoutParams(26.dp, 26.dp, Gravity.CENTER))
-            setOnClickListener { up() }
+            setOnClickListener { onClick() }
+            setOnTouchListener { _, e ->
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> glass.animate().scaleX(0.9f).scaleY(0.9f).setDuration(90).start()
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> glass.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+                }
+                false
+            }
         }
+        glass.addView(tap, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    /** The … button: its glass grows into a menu and folds back into the button (ported from Glimfiles). */
+    private fun openMenu() {
+        if (menu?.isOpen == true) return
+        val face = ResourcesCompat.getFont(this, R.font.gsr_medium) ?: android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        val hl = (ui.onSurface and 0x00FFFFFF) or (0x26 shl 24)
+        menu = MenuMorph(this, menuRoot, { content }, ui.glassVeil, ui.onSurface, ui.error, hl, face).also {
+            it.show(navMore, R.drawable.ic_more_horiz, listOf(
+                MenuEntry("About", R.drawable.ic_set_info) { go(Page.ABOUT) },
+                MenuEntry("Source code", R.drawable.ic_set_more) { openUrl(REPO) },
+            ))
+        }
+    }
+
+    private fun pulseNav(ms: Long) {
+        (navBack as? GlassBar)?.pulse(ms); (navBrand as? GlassBar)?.pulse(ms); (navMore as? GlassBar)?.pulse(ms)
+    }
+
+    private fun buildNav(): FrameLayout = FrameLayout(this).apply {
+        // transparent on Home (the glass samples the page under it); opaque on sub-pages (see renderPage)
+        clipChildren = false
+        // iOS 26: Back is a round glass button (no text, no bar line); the small title still arrives as the large one scrolls away
+        navBack = glassButton("Back", R.drawable.ic_chevron_left) { up() }.apply { visibility = View.GONE }
         addView(navBack, FrameLayout.LayoutParams(Metrics.BACK.dp, Metrics.BACK.dp, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = Metrics.PAGE_PAD.dp })
-        // Home: the brand is a glass capsule (app logo + name) and a round glass button opens About, like the other Glim apps
-        navBrand = LiquidGlassView(context).apply {
-            cornerRadius = 999f; bevelWidth = 8.dp.toFloat(); refractionHeight = 8.dp.toFloat()
-            dispersionStrength = 0.08f; glassTint = ui.glassVeil; enablePressEffect = false
+        // Home: the brand is a glass capsule (plain logo glyph + name) and a round glass button opens About, like the other Glim apps
+        navBrand = GlassBar(context, { content }, ui.glassVeil).apply {
+            bevelWidth = 12.dp.toFloat(); refractionHeight = 12.dp.toFloat()
             addView(LinearLayout(context).apply {
-                gravity = Gravity.CENTER_VERTICAL; setPadding(7.dp, 0, 18.dp, 0)
-                addView(ImageView(context).apply {
-                    setImageDrawable(packageManager.getApplicationIcon(packageName))
-                    outlineProvider = object : android.view.ViewOutlineProvider() {
-                        override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, 9.dp.toFloat()) }
-                    }
-                    clipToOutline = true
-                }, LinearLayout.LayoutParams(30.dp, 30.dp).apply { marginEnd = 10.dp })
+                gravity = Gravity.CENTER_VERTICAL; setPadding(14.dp, 0, 18.dp, 0)
+                navLogo = ImageView(context).apply {
+                    setImageResource(R.drawable.ic_brand)        // the same tri-tone art as the splash, so the flight lands without a colour change
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                }
+                addView(navLogo, LinearLayout.LayoutParams(21.dp, 22.dp).apply { marginEnd = 10.dp })
                 addView(TextView(context).apply {
                     text = "Glimkey"; textSize = 18f; setTextColor(ui.onSurface)
                     ResourcesCompat.getFont(context, R.font.gsr_bold)?.let { typeface = it }
@@ -489,16 +556,7 @@ class SettingsActivity : Activity() {
             }, FrameLayout.LayoutParams(-2, -1))
         }
         addView(navBrand, FrameLayout.LayoutParams(-2, Metrics.BACK.dp, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = Metrics.PAGE_PAD.dp })
-        navMore = LiquidGlassView(context).apply {
-            contentDescription = "About"
-            cornerRadius = (Metrics.BACK / 2).dp.toFloat(); bevelWidth = 8.dp.toFloat(); refractionHeight = 8.dp.toFloat()
-            dispersionStrength = 0.08f; glassTint = ui.glassVeil; pressScale = 0.9f
-            isClickable = true; isFocusable = true
-            addView(ImageView(context).apply {
-                setImageResource(R.drawable.ic_more_horiz); imageTintList = ColorStateList.valueOf(ui.onSurface)
-            }, FrameLayout.LayoutParams(26.dp, 26.dp, Gravity.CENTER))
-            setOnClickListener { go(Page.ABOUT) }
-        }
+        navMore = glassButton("More", R.drawable.ic_more_horiz) { openMenu() }
         addView(navMore, FrameLayout.LayoutParams(Metrics.BACK.dp, Metrics.BACK.dp, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = Metrics.PAGE_PAD.dp })
         // full width so the old title keeps its room while it Blur-Replaces into the new one (it passes touches to Back)
         navTitle = BlurTextView(context).apply {
@@ -521,6 +579,7 @@ class SettingsActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            menu?.isOpen == true -> menu?.dismiss()
             query.isNotEmpty() -> { query = ""; setSearchText(""); renderBody(animate = true, dir = BlurDir.DOWN) }
             page != Page.HOME -> up()
             else -> super.onBackPressed()
@@ -614,6 +673,7 @@ class SettingsActivity : Activity() {
                 })
             })
         }
+        nav.setBackgroundColor(if (page == Page.HOME) android.graphics.Color.TRANSPARENT else ui.pageBg)
         navBack.visibility = if (page == Page.HOME) View.GONE else View.VISIBLE
         navBrand.visibility = if (page == Page.HOME) View.VISIBLE else View.GONE
         navMore.visibility = if (page == Page.HOME) View.VISIBLE else View.GONE
@@ -629,6 +689,8 @@ class SettingsActivity : Activity() {
             pinned.visibility = View.VISIBLE
             buildPreview()
         } else { previewHolder = null; pinned.visibility = View.GONE }
+        applyTopPad()
+        pulseNav(700)
         updateNav(scroll.scrollY)
         renderBody()
     }
@@ -774,7 +836,7 @@ class SettingsActivity : Activity() {
     /** Preference keys behind each page, for "Reset this page". */
     private val pageKeys: Map<Page, List<String>> by lazy {
         mapOf(
-            Page.TYPING to listOf("suggest", "learn", TypingStats.PREF, "autocap", "dblspace", "autocorrect", "spaceslide", "cursorloupe",
+            Page.TYPING to listOf("suggest", "learn", TypingStats.PREF, "autocap", "keepcaps", "dblspace", "autocorrect", "spaceslide", "cursorloupe",
                 "longpress_ms", "repeat_delay", "repeat_ms", "repeat_last"),
             Page.TRANSLATE to listOf("translate", "tr_provider", "tr_target", "tr_url", "tr_key"),
             Page.LAYOUT to listOf("layout_style", "fieldaware", "numrow", "keyhint", "emoji", "emoji_pos", "onehand", "bottom_pad", "strip_feature"),

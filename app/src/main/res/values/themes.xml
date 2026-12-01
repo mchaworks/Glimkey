@@ -62,6 +62,12 @@
         <item name="android:colorBackground">@color/mono_surface</item>
         <item name="colorOnBackground">@color/mono_onSurface</item>
     </style>
+    <!-- Opening: the system grows the icon into this splash (page colour + big logo) until the home is ready; Opening.kt then flies the logo into the header capsule. -->
+    <style name="Theme.Pillboard.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/pb_splash_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="postSplashScreenTheme">@style/Theme.Pillboard.App.Static</item>
+    </style>
     <!-- Theme font overlays, applied on top of the keyboard theme (see KbTheme.fontOverlay) -->
     <style name="Overlay_Font_Serif"><item name="android:fontFamily">serif</item></style>
     <style name="Overlay_Font_Mono"><item name="android:fontFamily">monospace</item></style>

@@ -70,6 +70,7 @@ class PillboardService : InputMethodService() {
     private enum class Shift { OFF, ON, LOCK }
 
     private var shift = Shift.OFF
+    private var shiftBeforeSymbols = Shift.OFF     // what Shift / Caps lock was when 123 opened, so ABC can bring it back (Settings > Typing > Keep Shift on 123)
     private var symbols = false
     private var extra = false          // third page, only while [symbols]: the "#+=" page of everyday symbols
     private var lastShiftTap = 0L
@@ -317,7 +318,7 @@ class PillboardService : InputMethodService() {
         captureClip()
         emojiMode = false; emojiSearch = false; query.setLength(0)
         stopTranslateState()
-        if (shift == Shift.LOCK) shift = Shift.OFF     // a new field starts without caps lock, like Gboard
+        if (shift == Shift.LOCK && !(restarting && Prefs.bool(this, "keepcaps", true))) shift = Shift.OFF     // a new field starts without caps lock, like Gboard (an app that merely restarts input keeps it)
         autoCap()
         applyBlur()
         render()
@@ -601,6 +602,9 @@ class PillboardService : InputMethodService() {
                 val oldW = pageKey?.visualW ?: 0
                 val oldH = pageKey?.visualH ?: 0
                 symbols = !symbols; extra = false     // ABC leaves the third page too; 123 always opens the first symbols page
+                if (symbols) shiftBeforeSymbols = shift
+                else if (Prefs.bool(this@PillboardService, "keepcaps", true)) { if (shiftBeforeSymbols != Shift.OFF) shift = shiftBeforeSymbols }
+                else if (shift == Shift.LOCK) shift = Shift.OFF       // option off: caps lock ends when you come back from 123
                 val dir = if (symbols) BlurDir.UP else BlurDir.DOWN         // same vertical language as Shift: 123 rises, ABC settles
                 render(animateRows = true, dir = dir)    // the new label is already in place; Blur Replace only changes what is painted
                 pageKey?.morphLabel(if (symbols) "ABC" else numLabel, from = from, inherited = running, oldW = oldW, oldH = oldH, dir = dir)
