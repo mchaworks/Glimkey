@@ -1,0 +1,55 @@
+name: Build APK
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versi (contoh 1.2)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tentukan versi
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then V="pr-${{ github.run_number }}"
+          elif [ "$EVENT" = "workflow_dispatch" ]; then V="$INPUT_VERSION"
+          else V="$REF_NAME"; fi
+          echo "APP_VERSION=${V#v}" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+      - run: gradle assembleRelease --no-daemon
+      - name: Name the APK
+        run: cp app/build/outputs/apk/release/*.apk "Glimkey-v${APP_VERSION}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glimkey-apk
+          path: Glimkey-v${{ env.APP_VERSION }}.apk
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete "v${APP_VERSION}" --yes || true
+          gh release create "v${APP_VERSION}" \
+            "Glimkey-v${APP_VERSION}.apk" \
+            --title "Glimkey v${APP_VERSION}" \
+            --notes "Glimkey v${APP_VERSION} (build ${{ github.run_number }}, ${GITHUB_SHA::7})." \
+            --target "${{ github.sha }}" \
+            --latest
