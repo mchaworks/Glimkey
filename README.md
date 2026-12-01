@@ -60,7 +60,7 @@ Every theme remembers its own key shape and spacing.
 
 ## Install
 
-1. Open the [Actions](https://github.com/mchaworks/Glimkey/actions) tab, pick the latest successful run and download the APK artifact.
+1. Download the latest APK from [Releases](https://github.com/mchaworks/Glimkey/releases/latest). Every build is published there automatically.
 2. Install the APK, open **Glimkey**, tap **Enable**, switch it on, then tap **Switch**.
 
 **Requirements:** Android 8.0 (API 26) or newer. Backdrop blur needs Android 12+, glass refraction needs Android 13+. Everything else falls back gracefully.

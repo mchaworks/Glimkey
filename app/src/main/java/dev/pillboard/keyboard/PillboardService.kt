@@ -317,6 +317,7 @@ class PillboardService : InputMethodService() {
         captureClip()
         emojiMode = false; emojiSearch = false; query.setLength(0)
         stopTranslateState()
+        if (shift == Shift.LOCK) shift = Shift.OFF     // a new field starts without caps lock, like Gboard
         autoCap()
         applyBlur()
         render()
@@ -364,7 +365,9 @@ class PillboardService : InputMethodService() {
         // one-handed mode: the keyboard hugs one side and leaves the other ~22% of the screen free
         val free = (resources.displayMetrics.widthPixels * 0.22f).toInt()
         val (l, r) = when (Prefs.str(this, "onehand", "off")) { "left" -> 0 to free; "right" -> free to 0; else -> 0 to 0 }
-        root?.setPadding(7.dp + l, 8.dp, 7.dp + r, 8.dp + navInset + Prefs.int(this, "bottom_pad", 0).dp)
+        // bottom spacing can be negative: it pulls the keys down into the system bar area (the glass already covers it)
+        val bottom = (8.dp + navInset + Prefs.int(this, "bottom_pad", 0).dp).coerceAtLeast(0)
+        root?.setPadding(7.dp + l, 8.dp, 7.dp + r, bottom)
     }
 
     private fun blurSupported() = Build.VERSION.SDK_INT >= 31 &&
