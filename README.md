@@ -1,50 +1,126 @@
 <div align="center">
 
-<img src="docs/banner.png" alt="Glimkey: a rounded, glassy keyboard for Android" width="760">
+<img src="docs/logo.png" alt="Glimkey logo" width="96" height="96">
 
-[![Build APK](https://github.com/mchaworks/Glimkey/actions/workflows/build.yml/badge.svg)](https://github.com/mchaworks/Glimkey/actions/workflows/build.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-1C1C1E.svg)](LICENSE)
-![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-1C1C1E)
+# Glimkey
+
+**A rounded, glassy keyboard for Android.**<br>
+Liquid Glass looks, Material 3 shapes and a lot of small details that make typing feel good.
+
+[![Build](https://img.shields.io/github/actions/workflow/status/mchaworks/Glimkey/build.yml?style=flat-square&label=build&labelColor=1C1C1E)](https://github.com/mchaworks/Glimkey/actions/workflows/build.yml)
+[![License](https://img.shields.io/badge/license-MIT-8F929B?style=flat-square&labelColor=1C1C1E)](LICENSE)
+![Android](https://img.shields.io/badge/Android-8.0%2B-8F929B?style=flat-square&labelColor=1C1C1E&logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-100%25-8F929B?style=flat-square&labelColor=1C1C1E&logo=kotlin&logoColor=white)
+
+[Features](#features) · [Themes](#themes) · [Install](#install) · [Build](#build-from-source) · [Contributing](#contributing)
+
+<br>
+
+<img src="docs/banner.png" alt="Glimkey: a rounded, glassy keyboard for Android" width="760">
 
 </div>
 
+<br>
+
 ## Features
 
-- **Rounded keys** that morph into pills on press and settle with a small spring.
-- **Monochrome by default.** Material You or any accent color in Settings.
-- **7 themes** with their own shape, material, motion, font and sound. See [THEMES.md](THEMES.md).
-- **Tap effects:** Ripple, Sparkle, Hearts, Bubbles, Confetti, Petals.
-- **Suggestions that learn.** Indonesian and English at the same time, all on your device.
-- **Strip button:** Translate, Clipboard, Notes, Text editing, Emoji, Settings.
-- **Haptics and typing sound** for every theme.
-- **Private.** No analytics. Nothing leaves the phone unless you turn on Translation.
+| | |
+|---|---|
+| **Keys that move** | Rounded keys morph into pills on press and settle back with a small spring. Shift and page changes use a soft Blur Replace. |
+| **Monochrome by default** | Neutral greys from the keyboard to Settings, in light and dark. Switch to Material You or any accent color under Settings > Appearance > Colors. |
+| **7 full themes** | Each theme changes shape, material, motion, font and sound. See [THEMES.md](THEMES.md). |
+| **Tap effects** | Ripple, Sparkle, Hearts, Bubbles, Confetti and Petals, plus a back effect behind the keys. Works with any theme. |
+| **Suggestions that learn** | Word bar, next-word prediction and typo-aware auto-correct. Indonesian and English work together. Learning stays on your device. |
+| **Strip button** | One capsule on the word bar for Translate, Clipboard, Notes, Text editing, Emoji, Repeat last line and Settings. |
+| **Haptics and sound** | Haptic style, strength and per-key feel, an adaptive mode for fast typing, and a sound pack for every theme. |
+| **Private by design** | No analytics. Nothing you type leaves the phone unless you turn on Translation, and never in password fields. |
+
+## Themes
+
+| Theme | Look |
+|---|---|
+| **Liquid Glass** | Frosted shell with optional backdrop blur and glass refraction |
+| **Paper** | A lined page with a red margin and index-card keys |
+| **Terminal** | Black, scanlines and phosphor green |
+| **Mechanical** | Metal case with dished keycaps that sink into the skirt |
+| **Clay** | Soft neumorphic keys that press inward |
+| **Pixel** | 8-bit notched blocks that drop onto their slab |
+| **Nokia LCD** | Green LCD with a pixel grid and keypad tones |
+
+Every theme remembers its own key shape and spacing.
+
+## Typing
+
+- Shift, double-tap caps lock, auto-capitalisation and double-space for a period
+- Hold backspace to repeat, with adjustable delay and speed
+- Slide on the space bar to move the cursor, with an optional magnifier loupe
+- Smart keys: numpad in number fields, `@` in e-mail fields, `/` and `.com` in web fields
+- Optional number row, key hints, one-handed mode, and iOS or Gboard layout
+- Action key adapts to the field: go, search, send, done or next
 
 ## Install
 
 1. Open the [Actions](https://github.com/mchaworks/Glimkey/actions) tab, pick the latest successful run and download the APK artifact.
-2. Install it, open **Glimkey**, tap **Enable**, then **Switch**.
+2. Install the APK, open **Glimkey**, tap **Enable**, switch it on, then tap **Switch**.
 
-Requires Android 8.0 (API 26) or newer. Blur needs Android 12+, glass refraction 13+.
+**Requirements:** Android 8.0 (API 26) or newer. Backdrop blur needs Android 12+, glass refraction needs Android 13+. Everything else falls back gracefully.
 
-## Build
+## Build from source
 
-JDK 17, Android SDK and Gradle 8.9+.
+You need JDK 17, the Android SDK and Gradle 8.9+.
 
 ```sh
-sh fonts.sh
+sh fonts.sh          # downloads Google Sans Rounded (OFL) into res/font
 gradle assembleDebug
 ```
 
-Output: `app/build/outputs/apk/debug/app-debug.apk`
+The APK ends up in `app/build/outputs/apk/debug/app-debug.apk`.
+
+<details>
+<summary><b>Project structure</b></summary>
+
+<br>
+
+```
+app/src/main/java/dev/pillboard/keyboard/
+├── PillboardService.kt        the keyboard: input, rows, strip, panels
+├── KeyView.kt                 one key: press morph, preview bubble, hints
+├── KbTheme.kt, KbTokens.kt    themes and everything resolved from them
+├── KeyBodyDrawable.kt         keycap skins
+├── GlassSurface.kt            shell and blur
+├── TapFx.kt                   tap and back effects
+├── SuggestCore.kt, ...        suggestions, lexicon and learning
+├── Settings*.kt               the settings app
+└── TypingSound.kt, Haptics.kt
+app/src/main/assets/           dictionaries (dict/) and sound packs (sounds/)
+```
+
+</details>
 
 ## Contributing
 
-PRs are welcome. New language: add `<code>.txt` to `app/src/main/assets/dict/`. New theme: see [THEMES.md](THEMES.md). Bugs: [open an issue](https://github.com/mchaworks/Glimkey/issues). Design notes: [LIQUID_EXPRESSIVE.md](LIQUID_EXPRESSIVE.md).
+Pull requests are welcome.
+
+- **New language:** add `<code>.txt` to `app/src/main/assets/dict/`. The format is described at the top of `en.txt`, and new files are picked up automatically.
+- **New theme:** add an enum entry, a `Palette`, a font overlay and optionally a new `KeySkin`. Steps are in [THEMES.md](THEMES.md).
+- **New tap effect:** add an enum entry and a branch in `burst()` and `onDraw()` in `TapFx.kt`.
+- **Bug report:** [open an issue](https://github.com/mchaworks/Glimkey/issues).
+
+Design notes are in [LIQUID_EXPRESSIVE.md](LIQUID_EXPRESSIVE.md).
+
+## About
+
+Glimkey is vibe coded with [Claude](https://claude.ai). The ideas, themes and feel are by [@mchaworks](https://github.com/mchaworks), and Claude writes and refactors the Kotlin. It is a human-led project with an AI pair programmer.
 
 ## License
 
-[MIT](LICENSE). Font: [Google Sans Rounded](https://github.com/tiwa244/Google-Sans-Rounded), SIL OFL 1.1 (`licenses/`). Sound pack notes: `app/src/main/assets/sounds/README.txt`.
+Released under the [MIT License](LICENSE).
+
+- **Font:** [Google Sans Rounded](https://github.com/tiwa244/Google-Sans-Rounded), SIL OFL 1.1 (see `licenses/`).
+- **Sounds:** the Clay, Pixel, LCD, Glass, Paper, Terminal and Mechanical packs are generated in-house. The iOS-style and Thock packs are third-party audio for personal use only. Read `app/src/main/assets/sounds/README.txt` before redistributing builds.
+
+<br>
 
 <div align="center">
-<sub>A <b>Glim</b>Works app · Vibe coded with <a href="https://claude.ai">Claude</a></sub>
+<sub>A <b>Glim</b>Works app</sub>
 </div>
