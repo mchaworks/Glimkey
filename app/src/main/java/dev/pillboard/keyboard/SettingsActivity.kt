@@ -572,10 +572,15 @@ class SettingsActivity : Activity() {
                 c.connectTimeout = 8000; c.readTimeout = 8000
                 c.setRequestProperty("Accept", "application/vnd.github+json")
                 val j = org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                // the release is the rolling "v1"; the build number is in the APK name (Glimkey-v1-build-N.apk). Old "build-N" tags still work.
                 n = j.optString("tag_name").removePrefix("build-").toIntOrNull() ?: 0
                 url = j.optString("html_url", "$REPO/releases")
                 val assets = j.optJSONArray("assets")
-                if (assets != null && assets.length() > 0) { url = assets.getJSONObject(0).optString("browser_download_url", url); apk = true }
+                if (assets != null && assets.length() > 0) {
+                    val a0 = assets.getJSONObject(0)
+                    url = a0.optString("browser_download_url", url); apk = true
+                    Regex("build-(\\d+)").find(a0.optString("name"))?.groupValues?.get(1)?.toIntOrNull()?.let { n = it }
+                }
                 notes = j.optString("body"); date = j.optString("published_at").take(10)
                 res = if (n > mine) Upd.AVAILABLE else Upd.UP_TO_DATE
             } catch (_: Exception) { res = Upd.ERROR }

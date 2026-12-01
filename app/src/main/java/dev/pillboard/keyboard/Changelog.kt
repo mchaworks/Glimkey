@@ -5,6 +5,12 @@ object Changelog {
     class Entry(val title: String, val notes: List<String>)
 
     val entries = listOf(
+        Entry("Glimkey v1", listOf(
+            "First stable release: version 1.0",
+            "Suggestions now cover 12 languages: English, Indonesian, Spanish, French, German, Portuguese, Italian, Dutch, Turkish, Polish, Swedish and Malay",
+            "The language is detected from what you type, and mixed-language messages work",
+            "Any other language is learned as you write, on your device",
+        )),
         Entry("Updates, fixes and polish", listOf(
             "Update page in the ⋯ menu: check, download and install new builds without leaving the app",
             "Changelog: this sheet, shown once after an update, and under About",

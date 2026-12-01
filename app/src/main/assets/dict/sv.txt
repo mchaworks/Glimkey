@@ -1,0 +1,39 @@
+# Glimkey dictionary: Svenska.
+# Samma format som en.txt: vanligaste orden först, valfritt "ord:antal", "@bi" = tabell för nästa ord ("^" = början av meningen).
+
+i och att det som en på är av för med till den har de inte om ett men var jag du han hon vi ni dem mig dig honom henne oss er min mitt mina din ditt dina hans hennes vår vårt våra sin sitt sina så kan ska vill från då nu här där när hur vad vem varför vilken vilket eller också bara redan fortfarande aldrig alltid ofta kanske nog mycket lite alla allt inget ingen något någon varje annan samma sedan efter före under över ut upp in ner
+hej hejsan tjena tja hallå god morgon dag kväll natt godnatt hej då vi ses tack tack så mycket varsågod förlåt ursäkta snälla ja nej jo okej ok visst gärna kul najs bra jättebra toppen haha hahaha lol asså typ liksom alltså faktiskt
+är var varit vara har hade haft ha blir blev blivit bli gör gjorde gjort göra går gick gått gå kommer kom kommit komma ser såg sett se vet visste veta tror trodde tro tänker tänkte tänka säger sa sagt säga ger gav gett ge tar tog tagit ta hittar hittade hitta söker leta behöver behövde behöva älskar älska tycker tyckte tycka gillar gilla saknar sakna känner kände känna väntar vänta stannar stanna jobbar jobba arbeta spelar spela läser läsa skriver skriva lyssnar lyssna pratar prata förstår förstå minns minnas glömmer glömma skickar skicka öppna stänga ändra betala köpa börja börjar sluta slutar hjälpa hjälper äta äter dricka dricker sova sover åka åker köra kör ringa ringer ringde vill ville vilja kan kunde kunna måste ska skulle borde får fick få brukar
+hus dag dagar gång gånger tid år liv sak saker människa människor man kvinna barn pojke flicka kille tjej vän vänner familj mamma pappa mor far bror syster son dotter värld land stad gata vatten mat pengar natt morgon kväll eftermiddag idag igår imorgon nu sen sedan förut alltid aldrig vecka månad slut plats del stund problem fråga svar hand ögon huvud hjärta kärlek namn nummer ord historia skola klass universitet kontor chef jobb arbete företag telefon mobil bil buss tåg flyg resa fest födelsedag film musik låt bild foto video bok säng rum dörr fönster bord
+bra bättre bäst dålig stor liten ny gammal ung hög låg lång kort mycket lite allt inget något någon alla varje annan samma så här där nära långt inne ute uppe nere
+glad ledsen trött arg upptagen redo säker rätt fel sant möjlig viktig svår lätt snabb långsam
+måndag tisdag onsdag torsdag fredag lördag söndag januari februari mars april maj juni juli augusti september oktober november december
+en ett två tre fyra fem sex sju åtta nio tio hundra tusen första andra tredje sista nästa
+grattis välkommen smaklig måltid skål lycka till trevlig helg trevlig kväll ha det bra hur mår du hur är det läget varför eftersom därför men eller samt dock ändå dessutom precis verkligen ganska nästan även ungefär
+
+@bi
+^: jag du vi det det är hej tack ja nej men och vad hur var när varför ok
+jag: är har vill kan måste tror vet ska tänker älskar
+du: är har vill kan måste ska vet
+vi: är har ses kan ska måste
+det: är var gick går finns blir
+är: det inte bara ett en jag du
+inte: så mycket bara riktigt
+en: stund dag gång liten
+ett: tag litet par
+på: väg jobbet nu riktigt
+i: dag morgon kväll går
+till: dig mig dig
+med: dig mig dig
+för: att dig mig
+att: jag du det vi
+tack: så för
+så: mycket bra kul
+mycket: bra tack kul
+god: morgon dag kväll natt
+hej: då hej
+vi: ses hörs
+hur: är mår går
+mår: du
+går: det bra
+bra: tack jobbat

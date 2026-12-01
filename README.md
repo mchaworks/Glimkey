@@ -30,7 +30,7 @@ Liquid Glass looks, Material 3 shapes and a lot of small details that make typin
 | **Monochrome by default** | Neutral greys from the keyboard to Settings, in light and dark. Switch to Material You or any accent color under Settings > Appearance > Colors. |
 | **7 full themes** | Each theme changes shape, material, motion, font and sound. See [THEMES.md](THEMES.md). |
 | **Tap effects** | Ripple, Sparkle, Hearts, Bubbles, Confetti and Petals, plus a back effect behind the keys. Works with any theme. |
-| **Suggestions that learn** | Word bar, next-word prediction and typo-aware auto-correct. Indonesian and English work together. Learning stays on your device. |
+| **Suggestions that learn** | Word bar, next-word prediction and typo-aware auto-correct. 12 built-in languages work together, detected from what you type, and it learns any other language as you write. Learning stays on your device. |
 | **Strip button** | One capsule on the word bar for Translate, Clipboard, Notes, Text editing, Emoji, Repeat last line and Settings. |
 | **Haptics and sound** | Haptic style, strength and per-key feel, an adaptive mode for fast typing, and a sound pack for every theme. |
 | **Private by design** | No analytics. Nothing you type leaves the phone unless you turn on Translation, and never in password fields. |
@@ -60,7 +60,7 @@ Every theme remembers its own key shape and spacing.
 
 ## Install
 
-1. Download the latest APK from [Releases](https://github.com/mchaworks/Glimkey/releases/latest). Every build is published there automatically.
+1. Download the latest APK from [Releases](https://github.com/mchaworks/Glimkey/releases/latest). The latest build is always published there as **v1**, automatically.
 2. Install the APK, open **Glimkey**, tap **Enable**, switch it on, then tap **Switch**.
 
 **Requirements:** Android 8.0 (API 26) or newer. Backdrop blur needs Android 12+, glass refraction needs Android 13+. Everything else falls back gracefully.
@@ -101,6 +101,7 @@ app/src/main/assets/           dictionaries (dict/) and sound packs (sounds/)
 
 Pull requests are welcome.
 
+- **Languages:** English, Indonesian, Spanish, French, German, Portuguese, Italian, Dutch, Turkish, Polish, Swedish and Malay are built in. The starter dictionaries are small, and word lists from native speakers are very welcome.
 - **New language:** add `<code>.txt` to `app/src/main/assets/dict/`. The format is described at the top of `en.txt`, and new files are picked up automatically.
 - **New theme:** add an enum entry, a `Palette`, a font overlay and optionally a new `KeySkin`. Steps are in [THEMES.md](THEMES.md).
 - **New tap effect:** add an enum entry and a branch in `burst()` and `onDraw()` in `TapFx.kt`.

@@ -22,19 +22,21 @@ jobs:
           gradle-version: 8.10.2
       - run: gradle assembleRelease --no-daemon
       - name: Name the APK
-        run: cp app/build/outputs/apk/release/*.apk "Glimkey-build-${{ github.run_number }}.apk"
+        run: cp app/build/outputs/apk/release/*.apk "Glimkey-v1-build-${{ github.run_number }}.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: glimkey-apk
-          path: Glimkey-build-${{ github.run_number }}.apk
+          path: Glimkey-v1-build-${{ github.run_number }}.apk
       - name: Publish release
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" \
-            "Glimkey-build-${{ github.run_number }}.apk" \
-            --title "Build ${{ github.run_number }}" \
+          # one rolling release, "v1": each build replaces the previous APK; the build number lives in the file name
+          gh release delete v1 --cleanup-tag --yes || true
+          gh release create v1 \
+            "Glimkey-v1-build-${{ github.run_number }}.apk" \
+            --title "Glimkey v1" \
+            --notes "Glimkey v1, build ${{ github.run_number }} (${GITHUB_SHA::7})." \
             --target "${{ github.sha }}" \
-            --generate-notes \
             --latest
