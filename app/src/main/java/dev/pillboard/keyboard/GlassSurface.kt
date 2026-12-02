@@ -576,7 +576,10 @@ class GlassSurfaceDrawable(
                     matPaint.shader = null
                 }
             }
-            KeySkin.FLAT -> Unit
+            KeySkin.FLAT -> {        // a plain case: without this a Flat theme had no shell body at all, only its edge (see-through keyboard)
+                matPaint.shader = null; matPaint.color = fill
+                canvas.drawPath(body, matPaint)
+            }
         }
         // edge of the material
         matStroke.shader = null; matStroke.strokeWidth = (when (t.skin) { KeySkin.TERMINAL, KeySkin.LCD -> 1.5f; KeySkin.PIXEL -> 2f; else -> 1f }) * d

@@ -479,7 +479,7 @@ class PillboardService : InputMethodService() {
     private fun applyBlur() {
         // "High contrast text" (accessibility) = Reduce Transparency: solid shell, no blur
         val highContrast = android.provider.Settings.Secure.getInt(contentResolver, "high_text_contrast_enabled", 0) == 1
-        val blurRequested = Prefs.bool(this, "blur", false) && !highContrast && tokens.isGlass
+        val blurRequested = Prefs.bool(this, "blur", false) && !highContrast && tokens.blurCapable
         val blur = blurRequested && blurSupported()
         blurOn = blur
         val fill = when {

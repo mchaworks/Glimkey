@@ -35,6 +35,9 @@ class KbTokens(ctx0: Context, val theme: KbTheme = KbTheme.current(ctx0), custom
     // ---- theme: Liquid Glass resolves colours from the Material theme (below), every other theme from its fixed palette ----
     val isGlass = theme.isGlass
     val skin = cu?.skin ?: theme.skin
+    /** A custom theme on the Flat skin is glass-like: it takes the backdrop blur, a tinted shell and see-through keys, like Liquid Glass. */
+    val blurShell = !isGlass && theme == KbTheme.CUSTOM && skin == KeySkin.FLAT
+    val blurCapable get() = isGlass || blurShell
     private val p: Palette? = if (isGlass) null else (cu?.palette() ?: theme.palette(night))
     /** Monochrome accent (the default): shell and keys are pure neutral greys, with no colour cast from the accent. */
     private val mono = isGlass && Prefs.isMono(ctx)
@@ -122,13 +125,14 @@ class KbTokens(ctx0: Context, val theme: KbTheme = KbTheme.current(ctx0), custom
     // non-glass shells are opaque: they never blur and are drawn by GlassSurfaceDrawable's themed path
     val glassFill = p?.bg ?: ColorUtils.setAlphaComponent(background, if (night) 0xD8 else 0xE8)
     /** Real backdrop blur keeps text legible, so the shell can be more translucent. */
-    val glassFillBlur = p?.bg ?: ColorUtils.setAlphaComponent(background, (Prefs.int(ctx, "blur_tint", 62).coerceIn(10, 100) * 255 / 100))
+    val glassFillBlur = if (blurShell) ColorUtils.setAlphaComponent(p!!.bg, Prefs.int(ctx, "blur_tint", 62).coerceIn(10, 100) * 255 / 100)
+        else p?.bg ?: ColorUtils.setAlphaComponent(background, (Prefs.int(ctx, "blur_tint", 62).coerceIn(10, 100) * 255 / 100))
     /** Blur requested but unavailable: no blur behind, so stay nearly opaque for readability. */
-    val glassFillNoBlur = p?.bg ?: ColorUtils.setAlphaComponent(background, 0xF2)
+    val glassFillNoBlur = if (blurShell) ColorUtils.setAlphaComponent(p!!.bg, 0xF2) else p?.bg ?: ColorUtils.setAlphaComponent(background, 0xF2)
     val glassStroke = p?.shellLine ?: ColorUtils.setAlphaComponent(c(MR.attr.colorOutlineVariant, if (night) Color.WHITE else Color.BLACK), if (night) 0x48 else 0x30)
     val glassHighlight = p?.let { ColorUtils.setAlphaComponent(it.keyText, 0x40) } ?: ColorUtils.setAlphaComponent(Color.WHITE, if (night) 0x24 else 0x66)
     /** Liquid Glass keycap opacity (Settings > Appearance > Glass & blur > Key opacity): below 100% the keys are glass too and the blur shows through them. */
-    private val keyAlpha = if (isGlass) {
+    private val keyAlpha = if (isGlass || blurShell) {
         val opacity = Prefs.int(ctx, "key_alpha", 100).coerceIn(30, 100)
         // Settings > Glass & blur > Key blur tint: while the backdrop blur is on, the keys can be more see-through than
         // Key opacity (never more opaque), the same way the shell has its own tint over the blur.

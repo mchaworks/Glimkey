@@ -75,6 +75,7 @@ class SettingsActivity : Activity() {
     private var previewHolder: LinearLayout? = null
     private var clSheet: ChangelogSheet? = null        // Update page: the changelog of one build, a bottom sheet that opens and closes
     private var studioClosing = false                  // the studio is fading out: Back must not also leave the page underneath
+    private var wrapped: WrappedScreen? = null         // Typing Wrapped layer (scratch card, then stories), null when closed
     private var studio: BuilderStudio? = null          // studio mode of the theme builder: floating keyboard + minimizable sheet
     // fixed iOS-style nav bar: back button, small title that fades in once the large title scrolls away, hairline
     private lateinit var nav: FrameLayout
@@ -176,6 +177,9 @@ class SettingsActivity : Activity() {
             },
             Item(Page.EXTRAS, "Calculator", "calculator math calc strip button panel", group = "Calculator") {
                 ui.toggle("Calculator", "Adds a calculator to the strip button. Hold or swipe the button to switch to it.", "calc", false) { renderBody() }
+            },
+            Item(Page.EXTRAS, "Typing Wrapped", "typing wrapped story stories scratch card barcode verify week spotify recap share", group = "Typing Wrapped") {
+                ui.link("Typing Wrapped", "Scratch your card, then watch your week") { openWrapped() }
             },
             Item(Page.EXTRAS, "Weekly recap", "typing wrapped week recap achievements stats share streak", group = "Weekly recap") {
                 ui.link("Weekly recap", "Your week in typing, with achievements") { showWrapped() }
@@ -400,9 +404,11 @@ class SettingsActivity : Activity() {
     }
 
     // ---- Build your own keyboard: four sub-pages (Look, Colors, Shape, Save) you swipe between ----
-    private val builderTabs = listOf("Look", "Colors", "Shape", "Save")
+    /** The Flat skin is glass-like, so it gets a Glass tab (blur and see-through); the other skins have no backdrop to blur. */
+    private val builderTabs: List<String> get() =
+        if (CustomTheme.loadDraft(this).skin == KeySkin.FLAT) listOf("Look", "Colors", "Shape", "Glass", "Save") else listOf("Look", "Colors", "Shape", "Save")
     private var builderTab = 0
-    private val builderNotes = mapOf("Save" to "Nothing changes on your keyboard until you tap Use this theme. Saved themes sit with the others under Theme. Tap the small share button on one to send its code.")
+    private val builderNotes = mapOf("Glass" to "Blur, tint and key opacity are shared with Liquid Glass. The studio shows the tint; the blur itself shows on the real keyboard.", "Save" to "Nothing changes on your keyboard until you tap Use this theme. Saved themes sit with the others under Theme. Tap the small share button on one to send its code.")
 
     private val builderItems: List<Item> by lazy {
         listOf(
@@ -438,6 +444,20 @@ class SettingsActivity : Activity() {
             Item(Page.LOOK_BUILDER, "Popup corners", "preview bubble menu radius", group = "Shape") {
                 ui.slider("Popup corners", 0, 28, CustomTheme.draftKey(CustomTheme.K_POPUP_R), 8, listOf("Square" to 0, "Standard" to 8, "Round" to 20)) { customChanged() }
             },
+            Item(Page.LOOK_BUILDER, "Blur background", "blur frosted glass backdrop", group = "Glass", visible = { CustomTheme.loadDraft(this).skin == KeySkin.FLAT }) {
+                ui.toggle("Blur background",
+                    if (blurOk) "Blur what is behind the keyboard" else "Tint only; system blur is unavailable",
+                    "blur", false, enabled = true, onChange = { refreshPreview(); renderBody() })
+            },
+            Item(Page.LOOK_BUILDER, "Blur strength", "blur radius soft heavy", group = "Glass", visible = { CustomTheme.loadDraft(this).skin == KeySkin.FLAT && Prefs.bool(this, "blur", false) }) {
+                ui.slider("Blur strength", 10, 64, "blur_radius", GlassDefaults.BLUR_RADIUS, listOf("Soft" to 24, "Standard" to GlassDefaults.BLUR_RADIUS, "Heavy" to 62)) { }
+            },
+            Item(Page.LOOK_BUILDER, "Shell tint", "blur tint opacity transparency see through clear frosted", group = "Glass", visible = { CustomTheme.loadDraft(this).skin == KeySkin.FLAT && Prefs.bool(this, "blur", false) }) {
+                ui.slider("Shell tint", 10, 100, "blur_tint", 62, listOf("Clear" to 30, "Standard" to 62, "Frosted" to 85), unit = "%") { refreshPreview() }
+            },
+            Item(Page.LOOK_BUILDER, "Key opacity", "keys transparent translucent see through clear solid", group = "Glass", visible = { CustomTheme.loadDraft(this).skin == KeySkin.FLAT }) {
+                ui.slider("Key opacity", 30, 100, "key_alpha", 100, listOf("Clear" to 45, "Frosted" to 70, "Solid" to 100), unit = "%") { refreshPreview() }
+            },
             Item(Page.LOOK_BUILDER, "Use this theme", "custom active apply select use", group = "Save") {
                 if (draftInUse()) ui.info("Keyboard theme", "Custom · in use")
                 else ui.action("Use this theme", "Apply this look to your keyboard") { applyDraft(); renderBody(animate = true) }
@@ -463,8 +483,10 @@ class SettingsActivity : Activity() {
             addView(ui.box(rows.map { it.make() }), ui.lp())
             builderNotes[group]?.let { addView(ui.note(it)) }
         }
-        val pager = SnapPager(this, builderTabs.map { pageOf(it) })
-        val (strip, glide) = ui.tabs(builderTabs, builderTab) { i -> builderTab = i; pager.goTo(i) }
+        val tabs = builderTabs
+        builderTab = builderTab.coerceIn(0, tabs.size - 1)      // the Glass tab comes and goes with the skin
+        val pager = SnapPager(this, tabs.map { pageOf(it) })
+        val (strip, glide) = ui.tabs(tabs, builderTab) { i -> builderTab = i; pager.goTo(i) }
         pager.onPage = { i -> builderTab = i; glide(i) }
         pager.jumpTo(builderTab)
         if (stripInto != null) stripInto.addView(strip, FrameLayout.LayoutParams(-1, -2))
@@ -1096,6 +1118,7 @@ class SettingsActivity : Activity() {
             applyColPad()
             setup?.setInsets(insetTop, insetBottom)
             studio?.setInsets(insetTop, insetBottom)
+            wrapped?.setInsets(insetTop, insetBottom)
             clSheet?.setInsets(insetBottom)
             val field = testInput
             if (ime.bottom > 0 && field != null && field.hasFocus()) {
@@ -1239,6 +1262,7 @@ class SettingsActivity : Activity() {
     override fun onBackPressed() {
         when {
             setup?.back() == true -> Unit
+            wrapped?.back() == true -> Unit
             studioClosing -> Unit
             studio != null -> closeStudio()
             clSheet?.collapse() == true -> Unit
@@ -1542,6 +1566,23 @@ class SettingsActivity : Activity() {
         ui.tint(b.show())
     }
 
+    private fun openWrapped() {
+        if (wrapped != null) return
+        val s = WrappedScreen(this, ui, onStoryStart = {}) { closeWrapped() }
+        wrapped = s
+        menuRoot.addView(s, FrameLayout.LayoutParams(-1, -1))
+        s.setInsets(insetTop, insetBottom)
+        s.alpha = 0f
+        s.animate().alpha(1f).setDuration(260).start()
+        s.start()
+    }
+
+    private fun closeWrapped() {
+        val s = wrapped ?: return
+        wrapped = null
+        s.animate().alpha(0f).setDuration(220).withEndAction { menuRoot.removeView(s) }.start()
+    }
+
     private fun showWrapped() {
         val face = ResourcesCompat.getFont(this, R.font.gsr_bold)
         fun tv(t: String, size: Float, color: Int, bold: Boolean = false, top: Int = 0) = TextView(this).apply {
@@ -1750,7 +1791,7 @@ class SettingsActivity : Activity() {
             .setPositiveButton("Reset") { _, _ ->
                 val rev = Prefs.int(this, CustomTheme.REV, 0)
                 // what the person wrote or saved is not a setting: keep it through the reset
-                val keep = listOf(NoteStore.KEY, Snippets.STORE, CustomTheme.K_SAVED, Profile.NAME).associateWith { Prefs.str(this, it, "") }
+                val keep = listOf(NoteStore.KEY, Snippets.STORE, CustomTheme.K_SAVED, Profile.NAME, "first_at").associateWith { Prefs.str(this, it, "") }
                 val setupDone = Profile.setupDone(this)
                 val seenBuild = Prefs.int(this, "seen_build", 0)      // or the "What's new" sheet would show again after a reset
                 Prefs.clear(this)
@@ -1791,13 +1832,13 @@ class SettingsActivity : Activity() {
         val gDp = draft?.keyGap ?: Prefs.keyGap(this, th)
         val g = (gDp.dp * scale).toInt()
         holder.removeAllViews()
-        val blurAsked = t.isGlass && Prefs.bool(this@SettingsActivity, "blur", false)
+        val blurAsked = t.blurCapable && Prefs.bool(this@SettingsActivity, "blur", false)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             if (real) setPadding(7.dp, 8.dp, 7.dp, 8.dp) else setPadding(5.dp, 6.dp, 5.dp, 6.dp)
-            // the real keyboard: solid shell when blur is off, the near-opaque tier when it is on (there is no window blur to
-            // sit on in here, and a see-through shell over the studio is exactly what the real one must never look like)
-            background = if (real) t.shell(if (blurAsked) t.glassFillNoBlur else t.background, squareBottom = false)
+            // the real keyboard: solid shell when blur is off, the tinted shell when it is on (the studio cannot blur what is
+            // behind it, so it shows the tint only)
+            background = if (real) t.shell(if (blurAsked) t.glassFillBlur else t.background, squareBottom = false)
                 else t.shell(if (blurAsked) t.glassFillBlur else t.glassFill)
         }
         // same refraction as the real keyboard, so the toggle is visible right here

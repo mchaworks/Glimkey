@@ -39,6 +39,56 @@ internal object Wrapped {
         return out
     }
 
+
+    // ---- Typing Wrapped (the scratch card + stories, see WrappedScreen) ----
+    const val MIN_DAYS = 7
+    private const val FIRST = "first_at"
+    private const val DAY_MS = 86_400_000L
+
+    /** When Glimkey was first used: stored at setup. Older installs fall back to their first day with typing, else now. */
+    fun firstAt(c: Context): Long {
+        Prefs.str(c, FIRST, "").toLongOrNull()?.let { return it }
+        val earliest = Prefs.keys(c).filter { it.startsWith("st_d_") && it.length == 13 && Prefs.int(c, it, 0) > 0 }.minOrNull()
+        val t = earliest?.let { runCatching { SimpleDateFormat("yyyyMMdd", Locale.US).parse(it.substring(5))?.time }.getOrNull() } ?: System.currentTimeMillis()
+        Prefs.setStr(c, FIRST, t.toString())
+        return t
+    }
+
+    /** True once a full week has passed since [firstAt]: the barcode scan verifies. */
+    fun ready(c: Context): Boolean = System.currentTimeMillis() - firstAt(c) >= MIN_DAYS * DAY_MS
+
+    /** Whole days still to wait, rounded up (never below 1 while not ready). */
+    fun daysLeft(c: Context): Int {
+        val left = MIN_DAYS * DAY_MS - (System.currentTimeMillis() - firstAt(c))
+        return if (left <= 0) 0 else ((left + DAY_MS - 1) / DAY_MS).toInt()
+    }
+
+    class Pick(val w: TypingStats.Week, val p: TypingStats.Week, val label: String)
+
+    /** The week to wrap: this week, or last week when this one has barely started (Monday morning). */
+    fun pick(c: Context): Pick {
+        val a = TypingStats.week(c, 0); val b = TypingStats.week(c, 1)
+        return if (a.keys < 200 && b.keys > a.keys) Pick(b, TypingStats.week(c, 2), "Last week") else Pick(a, b, "This week")
+    }
+
+    fun hourTag(h: Int): String = when (h) {
+        in 5..8 -> "Early bird"
+        in 9..16 -> "Daytime typist"
+        in 17..21 -> "Evening typer"
+        else -> "Night owl"
+    }
+
+    fun persona(w: TypingStats.Week): String {
+        val h = w.hours.indices.maxByOrNull { w.hours[it] } ?: 12
+        return when {
+            w.wpm >= 60 -> "The Speedster"
+            w.keys >= 500 && w.accuracy >= 96f -> "The Perfectionist"
+            w.hours.any { it > 0 } && (h >= 22 || h <= 4) -> "The Night Owl"
+            w.hours.any { it > 0 } && h in 5..8 -> "The Early Bird"
+            else -> "The Steady Typist"
+        }
+    }
+
     fun n(v: Int): String = String.format(Locale.US, "%,d", v)
 
     /** "▲ 12% vs last week", or empty when there is nothing to compare. */
@@ -73,8 +123,8 @@ internal object Wrapped {
 
     /** Plain text for the Share button. */
     fun shareText(c: Context): String {
-        val w = TypingStats.week(c, 0)
-        val sb = StringBuilder("My week on Glimkey\n")
+        val w = pick(c).w
+        val sb = StringBuilder("My typing Wrapped on Glimkey: ").append(persona(w)).append("\n")
         sb.append(n(w.keys)).append(" keys · ").append(n(w.words)).append(" words")
         if (w.wpm > 0) sb.append(" · ").append(w.wpm).append(" WPM")
         sb.append(" · ").append(String.format(Locale.US, "%.0f", w.accuracy)).append("% kept\n")

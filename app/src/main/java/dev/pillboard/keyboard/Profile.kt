@@ -20,7 +20,7 @@ internal object Profile {
     fun name(c: Context) = Prefs.str(c, NAME, "")
     fun setName(c: Context, n: String) { Prefs.setStr(c, NAME, n); syncSnippet(c) }
     fun setupDone(c: Context) = Prefs.bool(c, DONE, false)
-    fun markDone(c: Context) = Prefs.setBool(c, DONE, true)
+    fun markDone(c: Context) { Prefs.setBool(c, DONE, true); Wrapped.firstAt(c) }      // also starts the one-week clock of Typing Wrapped
     /** Show the setup again on the next start (Advanced > Run setup again). */
     fun reset(c: Context) = Prefs.setBool(c, DONE, false)
 
