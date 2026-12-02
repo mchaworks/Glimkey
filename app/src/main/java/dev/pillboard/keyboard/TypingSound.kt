@@ -57,7 +57,19 @@ object TypingSound {
     }
 
     /** The sound folder actually used: [FOLLOW_THEME] resolves to the current theme's own pack. */
-    fun folderOf(c: Context): String { val s = styleOf(c); return if (s == FOLLOW_THEME) KbTheme.current(c).let { if (it == KbTheme.CUSTOM) CustomTheme.load(c).soundFolder else it.soundStyle } else s }
+    private var customFolder = ""
+    private var customFolderRev = -1
+
+    fun folderOf(c: Context): String {
+        val s = styleOf(c)
+        if (s != FOLLOW_THEME) return s
+        val th = KbTheme.current(c)
+        if (th != KbTheme.CUSTOM) return th.soundStyle
+        // read on every key press: the custom theme is only parsed again when it actually changed
+        val rev = Prefs.int(c, CustomTheme.REV, 0)
+        if (rev != customFolderRev) { customFolder = CustomTheme.load(c).soundFolder; customFolderRev = rev }
+        return customFolder
+    }
 
     fun isLoaded() = pool != null
 

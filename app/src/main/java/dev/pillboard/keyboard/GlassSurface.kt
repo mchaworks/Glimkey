@@ -218,6 +218,8 @@ class GlassSurfaceDrawable(
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var shader: GlassShaderLayer? = null
+    /** Window wallpaper shell: painted inside the shell's outline, under its translucent fill. */
+    internal var wallpaper: WallpaperLayer? = null
     private var shaderTried = false
     private var w = 0
     private var h = 0
@@ -512,6 +514,9 @@ class GlassSurfaceDrawable(
             body.addRoundRect(rect.left, rect.top, rect.right, bottom, radius, radius, Path.Direction.CW)
         }
         matStroke.strokeWidth = d
+        wallpaper?.takeIf { !floating }?.let { wl ->
+            canvas.save(); canvas.clipPath(body); wl.draw(canvas, rect); canvas.restore()
+        }
         when (t.skin) {
             KeySkin.PAPER -> {
                 if (floating) {          // an index card lifted off the page: hard shadow underneath

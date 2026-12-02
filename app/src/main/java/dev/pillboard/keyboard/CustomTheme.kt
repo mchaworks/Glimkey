@@ -74,6 +74,9 @@ class CustomTheme(
     val name: String, val skin: KeySkin, val font: CustomFont, val feel: KeyFeel,
     val keyR: Int, val keyGap: Int, val shellR: Int, val stripR: Int, val popupR: Int,
     val colors: IntArray,
+    val wall: WallShell = WallShell.OFF,
+    /** The colours as the user set them; [colors] is what the keyboard shows (these, or what a wallpaper shell makes of them). Saved and shared. */
+    val baseColors: IntArray = colors,
 ) {
     fun color(s: ColorSlot) = colors[s.ordinal]
     /** Single palette for day and night, so the tones (shadows, lift) follow how dark the shell is. */
@@ -122,18 +125,18 @@ class CustomTheme(
     private fun write(c: Context, draft: Boolean) {
         fun k(key: String) = if (draft) draftKey(key) else key
         Prefs.setStr(c, k(K_NAME), name); Prefs.setStr(c, k(K_SKIN), skin.name.lowercase())
-        Prefs.setStr(c, k(K_FONT), font.id); Prefs.setStr(c, k(K_FEEL), feel.id)
+        Prefs.setStr(c, k(K_FONT), font.id); Prefs.setStr(c, k(K_FEEL), feel.id); Prefs.setStr(c, k(K_WALL), wall.id)
         Prefs.setInt(c, k(K_KEY_R), keyR); Prefs.setInt(c, k(K_KEY_GAP), keyGap); Prefs.setInt(c, k(K_SHELL_R), shellR)
         Prefs.setInt(c, k(K_STRIP_R), stripR); Prefs.setInt(c, k(K_POPUP_R), popupR)
-        ColorSlot.values().forEach { Prefs.setInt(c, k(it.key), colors[it.ordinal]) }
+        ColorSlot.values().forEach { Prefs.setInt(c, k(it.key), baseColors[it.ordinal]) }
     }
 
     /** Share code: "GKT1-" + deflated compact JSON, URL-safe base64. */
     fun toCode(): String {
         val o = JSONObject()
-        o.put("v", 1); o.put("n", name); o.put("s", skin.name.lowercase()); o.put("f", font.id); o.put("m", feel.id)
+        o.put("v", 1); o.put("n", name); o.put("s", skin.name.lowercase()); o.put("f", font.id); o.put("m", feel.id); if (wall != WallShell.OFF) o.put("w", wall.id)
         o.put("g", JSONArray(listOf(keyR, keyGap, shellR, stripR, popupR)))
-        o.put("c", JSONArray(colors.map { String.format("%08X", it) }))
+        o.put("c", JSONArray(baseColors.map { String.format("%08X", it) }))
         val bos = ByteArrayOutputStream()
         DeflaterOutputStream(bos).use { it.write(o.toString().toByteArray(Charsets.UTF_8)) }
         return PREFIX + Base64.encodeToString(bos.toByteArray(), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
@@ -141,7 +144,7 @@ class CustomTheme(
 
     /** The same theme under another name (the name is cleaned like any other). */
     fun renamed(newName: String) = CustomTheme(
-        cleanName(newName), skin, font, feel, keyR, keyGap, shellR, stripR, popupR, colors.copyOf(),
+        cleanName(newName), skin, font, feel, keyR, keyGap, shellR, stripR, popupR, colors.copyOf(), wall, baseColors.copyOf(),
     )
 
     fun shareText() = "Glimkey theme \u201C$name\u201D\n${toCode()}"
@@ -150,14 +153,14 @@ class CustomTheme(
         const val PREFIX = "GKT1-"
         const val K_NAME = "ct_name"; const val K_SKIN = "ct_skin"; const val K_FONT = "ct_font"; const val K_FEEL = "ct_feel"
         const val K_KEY_R = "ct_key_r"; const val K_KEY_GAP = "ct_key_gap"; const val K_SHELL_R = "ct_shell_r"
-        const val K_STRIP_R = "ct_strip_r"; const val K_POPUP_R = "ct_popup_r"
+        const val K_STRIP_R = "ct_strip_r"; const val K_POPUP_R = "ct_popup_r"; const val K_WALL = "ct_wall"
         /** Bumped on every change so the keyboard service knows to rebuild. */
         const val REV = "ct_rev"
         /** The library: share codes of the themes saved under Theme (a JSON array). Not part of [KEYS], so Reset keeps it. */
         const val K_SAVED = "ct_saved"
         /** The theme's own preferences. [REV] is deliberately not here: it is a counter that must only ever go up (see [bump]),
          *  or a Reset / Restore could land on a revision the keyboard already built and never rebuild. */
-        val KEYS: List<String> = listOf(K_NAME, K_SKIN, K_FONT, K_FEEL, K_KEY_R, K_KEY_GAP, K_SHELL_R, K_STRIP_R, K_POPUP_R) +
+        val KEYS: List<String> = listOf(K_NAME, K_SKIN, K_FONT, K_FEEL, K_KEY_R, K_KEY_GAP, K_SHELL_R, K_STRIP_R, K_POPUP_R, K_WALL) +
             ColorSlot.values().map { it.key }
         /** How many themes the library keeps. */
         const val MAX_SAVED = 12
@@ -229,6 +232,8 @@ class CustomTheme(
             fun k(key: String) = if (draft) draftKey(key) else key
             val d = DEFAULT
             val slots = ColorSlot.values()
+            val wall = WallShell.of(Prefs.str(c, k(K_WALL), "off"))
+            val raw = IntArray(slots.size) { Prefs.int(c, k(slots[it].key), d.colors[it]) }
             return CustomTheme(
                 name = cleanName(Prefs.str(c, k(K_NAME), d.name)),
                 skin = skinOf(Prefs.str(c, k(K_SKIN), "paper")),
@@ -237,7 +242,8 @@ class CustomTheme(
                 keyR = Prefs.int(c, k(K_KEY_R), d.keyR).coerceIn(2, 20), keyGap = Prefs.int(c, k(K_KEY_GAP), d.keyGap).coerceIn(2, 6),
                 shellR = Prefs.int(c, k(K_SHELL_R), d.shellR).coerceIn(0, 36), stripR = Prefs.int(c, k(K_STRIP_R), d.stripR).coerceIn(0, 28),
                 popupR = Prefs.int(c, k(K_POPUP_R), d.popupR).coerceIn(0, 28),
-                colors = IntArray(slots.size) { Prefs.int(c, k(slots[it].key), d.colors[it]) },
+                colors = Wallpaper.resolve(c, wall, raw),
+                wall = wall, baseColors = raw,
             )
         }
 
@@ -290,7 +296,7 @@ class CustomTheme(
                 return CustomTheme(
                     cleanName(o.optString("n")), skinOf(o.optString("s")), CustomFont.of(o.optString("f")), KeyFeel.of(o.optString("m")),
                     g.getInt(0).coerceIn(2, 20), g.getInt(1).coerceIn(2, 6), g.getInt(2).coerceIn(0, 36),
-                    g.getInt(3).coerceIn(0, 28), g.getInt(4).coerceIn(0, 28), colors,
+                    g.getInt(3).coerceIn(0, 28), g.getInt(4).coerceIn(0, 28), colors, WallShell.of(o.optString("w")),
                 )
             } catch (_: Exception) { return null }
         }

@@ -402,7 +402,8 @@ class SettingsActivity : Activity() {
     private val builderTabs: List<String> get() =
         if (CustomTheme.loadDraft(this).skin == KeySkin.FLAT) listOf("Look", "Colors", "Shape", "Glass", "Save") else listOf("Look", "Colors", "Shape", "Save")
     private var builderTab = 0
-    private val builderNotes = mapOf("Glass" to "Blur, tint and key opacity are shared with Liquid Glass. The studio shows the tint; the blur itself shows on the real keyboard.", "Save" to "Nothing changes on your keyboard until you tap Use this theme. Saved themes sit with the others under Theme. Tap the small share button on one to send its code.")
+    private val WALL_SLOTS = setOf(ColorSlot.BG, ColorSlot.KEY, ColorSlot.TEXT, ColorSlot.SPECIAL, ColorSlot.ACCENT, ColorSlot.PRESSED, ColorSlot.LINE)
+    private val builderNotes = mapOf("Colors" to "A wallpaper shell takes the shell, key and accent colours from your wallpaper. Window also shows a soft copy of the wallpaper behind the keys. It needs the system to share the wallpaper with apps; if it does not, it shows a soft colour mesh instead.", "Glass" to "Blur, tint and key opacity are shared with Liquid Glass. The studio shows the tint; the blur itself shows on the real keyboard.", "Save" to "Nothing changes on your keyboard until you tap Use this theme. Saved themes sit with the others under Theme. Tap the small share button on one to send its code.")
 
     private val builderItems: List<Item> by lazy {
         listOf(
@@ -418,8 +419,15 @@ class SettingsActivity : Activity() {
             Item(Page.LOOK_BUILDER, "Motion", "animation spring soft bouncy instant press feel", group = "Look") {
                 ui.segmentRow("Motion", CustomTheme.draftKey(CustomTheme.K_FEEL), "auto", KeyFeel.values().map { it.id to it.label }) { customChanged() }
             },
+        ) + listOf(
+            Item(Page.LOOK_BUILDER, "Wallpaper shell", "wallpaper material you tint palette window background dynamic", group = "Colors") {
+                ui.segmentRow("Wallpaper shell", CustomTheme.draftKey(CustomTheme.K_WALL), "off", WallShell.values().map { it.id to it.label }) { customChanged(); renderBody(animate = true) }
+            },
         ) + ColorSlot.values().map { slot ->
-            Item(Page.LOOK_BUILDER, slot.title, "color colour ${slot.sub.lowercase()}", group = "Colors", visible = { slot.usedBy(CustomTheme.loadDraft(this).skin) }) {
+            Item(Page.LOOK_BUILDER, slot.title, "color colour ${slot.sub.lowercase()}", group = "Colors", visible = {
+                val d = CustomTheme.loadDraft(this)
+                slot.usedBy(d.skin) && !(d.wall != WallShell.OFF && slot in WALL_SLOTS)      // a wallpaper shell sets these itself
+            }) {
                 ui.colorRow(slot.title, slot.sub, CustomTheme.loadDraft(this).color(slot)) { pickColor(slot) }
             }
         } + listOf(

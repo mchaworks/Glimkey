@@ -77,7 +77,7 @@ internal object Haptics {
         // Adaptive: a tap right behind another is the middle of fast typing: keep it light, and never closer than a motor can resolve.
         val now = android.os.SystemClock.uptimeMillis()
         val gap = now - lastPlay
-        lastPlay = now
+        if (kind != HAPTIC_RELEASE) lastPlay = now      // the finger lifting is not a tap: it must not make the next press look like fast typing
         if (kind != HAPTIC_RELEASE && gap in 0..12) return
         if (Prefs.bool(c, "haptic_adaptive", true) && gap in 0..70 &&
             (kind == HapticFeedbackConstants.KEYBOARD_TAP || kind == HAPTIC_ACCENT || kind == HAPTIC_SPECIAL)) kind = HapticFeedbackConstants.CLOCK_TICK
@@ -89,7 +89,6 @@ internal object Haptics {
             // Strength only applies to the "advanced" engine, which composes primitives / waveforms itself.
             if (Prefs.str(c, "haptic_engine", "system") != "advanced" && Build.VERSION.SDK_INT >= 29) {
                 if (kind == HAPTIC_RELEASE && style != HapticStyle.MECH) return
-                android.util.Log.d("Haptics", "system engine kind=$kind style=${style.id}")
                 predefined(vb, kind, style)
                 return
             }

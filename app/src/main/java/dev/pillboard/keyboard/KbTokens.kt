@@ -39,6 +39,9 @@ class KbTokens(ctx0: Context, val theme: KbTheme = KbTheme.current(ctx0), custom
     val blurShell = !isGlass && theme == KbTheme.CUSTOM && skin == KeySkin.FLAT
     val blurCapable get() = isGlass || blurShell
     private val p: Palette? = if (isGlass) null else (cu?.palette() ?: theme.palette(night))
+    /** Window wallpaper shell: a layer painted behind the keys, so the shell's own fill must let it through. */
+    private val wallLayer: WallpaperLayer? = cu?.takeIf { it.wall.paintsLayer && p != null }?.let { WallpaperLayer(ctx0, it.wall, p!!.bg, it.dark) }
+    private val shellBg: Int? = p?.bg?.let { if (wallLayer != null) ColorUtils.setAlphaComponent(it, 0x8C) else it }
     /** Monochrome accent (the default): shell and keys are pure neutral greys, with no colour cast from the accent. */
     private val mono = isGlass && Prefs.isMono(ctx)
     /** The chosen accent's tones (fixed accent only): the shell and keys are tinted by it, so a blue accent no longer sits on a lavender shell. */
@@ -117,18 +120,18 @@ class KbTokens(ctx0: Context, val theme: KbTheme = KbTheme.current(ctx0), custom
 
     // ---- color: glass belongs to the shell, keycaps stay solid tonal surfaces ----
     // Light theme: shell sits a notch darker so white keycaps separate from it (validated contrast ~1.24:1).
-    val background = p?.bg ?: seedTri?.let {
+    val background = shellBg ?: seedTri?.let {
         if (mono) (if (night) 0xFF1B1B1B.toInt() else 0xFFDEDEDE.toInt())
         else if (night) ColorUtils.blendARGB(0xFF18181C.toInt(), it.pc, 0.16f) else ColorUtils.blendARGB(0xFFDDDFE5.toInt(), it.pc, 0.22f)
     } ?: c(MR.attr.colorSurfaceContainerLow, if (night) 0xFF1C1B1F.toInt() else 0xFFF3EDF7.toInt())
         .let { if (night) tone(it, Color.BLACK, 0.30f) else tone(it, Color.BLACK, 0.05f) }
     // non-glass shells are opaque: they never blur and are drawn by GlassSurfaceDrawable's themed path
-    val glassFill = p?.bg ?: ColorUtils.setAlphaComponent(background, if (night) 0xD8 else 0xE8)
+    val glassFill = shellBg ?: ColorUtils.setAlphaComponent(background, if (night) 0xD8 else 0xE8)
     /** Real backdrop blur keeps text legible, so the shell can be more translucent. */
     val glassFillBlur = if (blurShell) ColorUtils.setAlphaComponent(p!!.bg, Prefs.int(ctx, "blur_tint", 62).coerceIn(10, 100) * 255 / 100)
-        else p?.bg ?: ColorUtils.setAlphaComponent(background, (Prefs.int(ctx, "blur_tint", 62).coerceIn(10, 100) * 255 / 100))
+        else shellBg ?: ColorUtils.setAlphaComponent(background, (Prefs.int(ctx, "blur_tint", 62).coerceIn(10, 100) * 255 / 100))
     /** Blur requested but unavailable: no blur behind, so stay nearly opaque for readability. */
-    val glassFillNoBlur = if (blurShell) ColorUtils.setAlphaComponent(p!!.bg, 0xF2) else p?.bg ?: ColorUtils.setAlphaComponent(background, 0xF2)
+    val glassFillNoBlur = if (blurShell) ColorUtils.setAlphaComponent(p!!.bg, if (wallLayer != null) 0x8C else 0xF2) else shellBg ?: ColorUtils.setAlphaComponent(background, 0xF2)
     val glassStroke = p?.shellLine ?: ColorUtils.setAlphaComponent(c(MR.attr.colorOutlineVariant, if (night) Color.WHITE else Color.BLACK), if (night) 0x48 else 0x30)
     val glassHighlight = p?.let { ColorUtils.setAlphaComponent(it.keyText, 0x40) } ?: ColorUtils.setAlphaComponent(Color.WHITE, if (night) 0x24 else 0x66)
     /** Liquid Glass keycap opacity (Settings > Appearance > Glass & blur > Key opacity): below 100% the keys are glass too and the blur shows through them. */
@@ -231,7 +234,7 @@ class KbTokens(ctx0: Context, val theme: KbTheme = KbTheme.current(ctx0), custom
      * Also supplies the rounded outline used for clipping and for the window-blur mask.
      */
     fun shell(fill: Int = glassFill, squareBottom: Boolean = true): GlassSurfaceDrawable =
-        GlassSurfaceDrawable(this, containerRadius, fill, GlassSurfaceDrawable.Style.SHELL, isGlass && BackEffect.pressGlow(ctx), squareBottom = squareBottom)   // real blur or flat tint; optional press glow only
+        GlassSurfaceDrawable(this, containerRadius, fill, GlassSurfaceDrawable.Style.SHELL, isGlass && BackEffect.pressGlow(ctx), squareBottom = squareBottom).also { it.wallpaper = wallLayer }   // real blur or flat tint; optional press glow only
 
     fun stripBackground(): Drawable = GradientDrawable().apply {
         setColor(stripFill); cornerRadius = stripRadius

@@ -5,6 +5,14 @@ object Changelog {
     class Entry(val title: String, val notes: List<String>)
 
     val entries = listOf(
+        Entry("Wallpaper shell and smoother typing", listOf(
+            "Build your own › Colors › Wallpaper shell: Tint, Palette or Window make the shell, keys and accent follow your wallpaper",
+            "Window shows a soft copy of the wallpaper behind the keys, or a soft color mesh when Android does not share it",
+            "Letters with alternates (é, ü, ñ…), hints and the @ / . keys now type the moment you touch them. Holding to pick an alternate takes the first letter back",
+            "Haptics: lifting your finger no longer makes the next tap feel weaker, so fast typing feels even",
+            "Suggestions update right after the key feedback, with less work per key and fewer reads from the app you type in",
+            "The studio sliders can no longer be pulled away by the sheet scrolling, and the cards keep their rounded corners",
+        )),
         Entry("Fixes", listOf(
             "Reset all keeps your notes, snippets, saved themes and username",
             "The studio reopens after a rotation, and Back is ignored while it closes",

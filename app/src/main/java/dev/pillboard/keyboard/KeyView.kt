@@ -478,8 +478,9 @@ class KeyPreview(private val ctx: Context, private val t: KbTokens) {
 
 /**
  * Rounded-rect key: instant tonal change + slight scale-down on press, spring release.
- * Plain keys commit on touch DOWN (no dropped letters when typing fast / rolling fingers).
- * Keys with long-press alternates ([altsFor] returns a non-empty list) commit on UP instead.
+ * Keys commit on touch DOWN (no dropped letters when typing fast / rolling fingers), alternates and hints included: when an
+ * alternate is picked from the popup (or a hint is held), the character already typed is taken back ([onRetract]) and the alternate typed.
+ * Only a key with [onSlide] (the space bar) still waits for release, because it may turn into a cursor slide.
  * Icon keys ([iconRes] != 0) draw a Material-style vector centered on the key.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
@@ -503,6 +504,10 @@ class KeyView(
     /** Returns long-press alternates for the key's current label (empty = none). */
     var altsFor: ((String) -> List<String>)? = null
     var onAlt: ((String) -> Unit)? = null
+    /** Take back what this key typed on touch (its own text), right before an alternate or hint replaces it. */
+    var onRetract: ((String) -> Unit)? = null
+    /** This key typed on touch and is still waiting to see whether a long press turns that into an alternate. */
+    private var typedOnDown = false
     /** Space-bar cursor slide: called with whole steps (+ right, - left). Non-null makes the key type on release. */
     var onSlide: ((Int) -> Unit)? = null
     var onSlideState: ((Boolean) -> Unit)? = null
@@ -560,7 +565,7 @@ class KeyView(
         textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 10f, Resources.getSystem().displayMetrics)
     }
     private val hintFire = Runnable {
-        if (!pendingUp || hintChar == null) return@Runnable
+        if (!typedOnDown || hintChar == null) return@Runnable
         hintHeld = true
         hintBubble?.fire()
         keyHaptic(HapticFeedbackConstants.LONG_PRESS)
@@ -978,9 +983,9 @@ class KeyView(
                     alts = if (hinting) emptyList() else altsFor?.invoke(text.toString()) ?: emptyList()
                     when {
                         onSlide != null -> { pendingUp = true; downX = e.x }   // types on release unless it became a slide
-                        hinting -> { pendingUp = true; postDelayed(hintFire, 300) }   // letter on release, hint if held
+                        hinting -> { onKey(); typedOnDown = true; postDelayed(hintFire, 300) }   // the letter now, the hint replaces it if held
                         alts.isEmpty() -> onKey()
-                        else -> { pendingUp = true; postDelayed(longPress, Prefs.int(context, "longpress_ms", 350).toLong()) }
+                        else -> { onKey(); typedOnDown = true; postDelayed(longPress, Prefs.int(context, "longpress_ms", 350).toLong()) }
                     }
                 }
                 if (pendingUp) pendingKey = java.lang.ref.WeakReference(this)
@@ -1028,18 +1033,18 @@ class KeyView(
                 endHint()
                 if (hintHeld) {
                     hintHeld = false
-                    hintChar?.let { onAlt?.invoke(it) }
+                    hintChar?.let { h -> onRetract?.invoke(text.toString()); onAlt?.invoke(h) }
                 } else if (popup != null) {
                     val pick = alts.getOrNull(altIdx)
                     dismissAlts()
-                    if (pick != null) onAlt?.invoke(pick) else onKey()
+                    if (pick != null) { onRetract?.invoke(text.toString()); onAlt?.invoke(pick) }     // no pick: the key's own character is already in
                 } else if (pendingUp) onKey()
-                pendingUp = false
+                pendingUp = false; typedOnDown = false
             }
             MotionEvent.ACTION_CANCEL -> {
                 removeCallbacks(repeater); removeCallbacks(longPress)
                 if (sliding) { sliding = false; onSlideState?.invoke(false) }
-                dismissAlts(); pendingUp = false
+                dismissAlts(); pendingUp = false; typedOnDown = false
                 hintHeld = false; endHint()
                 preview?.hide(this)
                 animateTo(false)

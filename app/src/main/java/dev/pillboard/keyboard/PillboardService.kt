@@ -639,10 +639,10 @@ class PillboardService : InputMethodService() {
             if (emojiBeside && !gb) key("Emoji", keyH, 0.85f, KeyStyle.SPECIAL, icon = R.drawable.ic_emoji) { setEmoji(true) }
             when (field) {
                 Field.EMAIL -> key("@", keyH, 0.85f, KeyStyle.SPECIAL) { type("@") }.also { k ->
-                    k.altsFor = { listOf("@gmail.com", "@yahoo.com", "@outlook.com", ",") }; k.onAlt = { type(it) }
+                    k.altsFor = { listOf("@gmail.com", "@yahoo.com", "@outlook.com", ",") }; k.onAlt = { type(it) }; k.onRetract = { retract(it) }
                 }
                 Field.URL -> key("/", keyH, 0.85f, KeyStyle.SPECIAL) { type("/") }.also { k ->
-                    k.altsFor = { listOf("https://", "www.", "://", ",") }; k.onAlt = { type(it) }
+                    k.altsFor = { listOf("https://", "www.", "://", ",") }; k.onAlt = { type(it) }; k.onRetract = { retract(it) }
                 }
                 else -> key(",", keyH, 0.85f, KeyStyle.SPECIAL) { type(",") }
             }
@@ -659,7 +659,7 @@ class PillboardService : InputMethodService() {
             }
             key(".", keyH, 0.85f, KeyStyle.SPECIAL) { type(".") }.also { k ->
                 if (field == Field.EMAIL || field == Field.URL) {
-                    k.altsFor = { listOf(".com", ".id", ".co.id", ".net", ".org") }; k.onAlt = { type(it) }
+                    k.altsFor = { listOf(".com", ".id", ".co.id", ".net", ".org") }; k.onAlt = { type(it) }; k.onRetract = { retract(it) }
                 }
             }
             val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: 0
@@ -1294,12 +1294,15 @@ class PillboardService : InputMethodService() {
         return a.selected.isNullOrEmpty()
     }
 
+    private var ownEditAt = 0L
+
     private fun refreshStripIfStale() { if (stripKey() != lastStripKey) updateStrip() }
 
     /** The field changed under us (the app cleared it after Send, select-all, a tap that moved the caret): the strip must follow. */
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (oldSelStart == newSelStart && oldSelEnd == newSelEnd) return
+        if (SystemClock.uptimeMillis() - ownEditAt < 120) return      // our own keystroke: afterEdit already refreshed the strip
         // our own typing already refreshed the strip in afterEdit(); only outside changes (cleared after Send, a caret tap)
         // need this, so wait a beat and collapse a burst of selection updates into one check
         trHandler.removeCallbacks(stripRefresh)
@@ -2625,6 +2628,7 @@ class PillboardService : InputMethodService() {
                 kv.altsFor = { l -> alts[l] ?: emptyList() }
             }
             kv.onAlt = { type(it) }
+            kv.onRetract = { retract(it) }
         }
     }
 
@@ -2797,6 +2801,8 @@ class PillboardService : InputMethodService() {
         if (c.word.isNotEmpty() && learningAllowed()) Suggestions.learn(c, c.word)
     }
 
+    private var medFont: android.graphics.Typeface? = null
+
     private fun updateStrip() {
         if (emojiMode) { if (emojiSearch) updateSearchBar(); return }
         if (translateMode) return
@@ -2823,7 +2829,7 @@ class PillboardService : InputMethodService() {
                 else -> cand?.label ?: ""
             }
             if (i == 1) {       // the name is bold, the lead candidate medium
-                val f = ResourcesCompat.getFont(themed, R.font.gsr_medium)
+                val f = medFont ?: ResourcesCompat.getFont(themed, R.font.gsr_medium)?.also { medFont = it }
                 if (f != null && tv.typeface !== f) tv.typeface = f
             }
             // tv.tag = the text this slot is heading to. Blur Replace sets the text at once and only animates the paint;
@@ -2967,8 +2973,21 @@ class PillboardService : InputMethodService() {
         afterEdit()
     }
 
+    /** A key typed [s] on touch and the person then picked an alternate for it: take [s] back (only if it is still right before the caret). */
+    private fun retract(s: String) {
+        if (s.isEmpty()) return
+        ownEditAt = SystemClock.uptimeMillis()
+        lastFix = null
+        if (emojiSearch) { if (query.length >= s.length) query.setLength(query.length - s.length); return }
+        val ic = currentInputConnection ?: return
+        if (ic.getTextBeforeCursor(s.length, 0)?.toString() != s) return
+        ic.deleteSurroundingText(s.length, 0)
+        lineBuf.setLength((lineBuf.length - s.length).coerceAtLeast(0))
+    }
+
     private fun type(s: String) {
         if (emojiSearch) { query.append(s.lowercase()); updateSearchBar(); return }
+        ownEditAt = SystemClock.uptimeMillis()
         lastFix = null
         lineBuf.append(s)
         // punctuation ends a word: learn it before the mark goes in
@@ -2981,6 +3000,7 @@ class PillboardService : InputMethodService() {
 
     private fun backspace() {
         if (emojiSearch) { if (query.isNotEmpty()) query.setLength(query.length - 1); updateSearchBar(); return }
+        ownEditAt = SystemClock.uptimeMillis()
         val fix = lastFix; lastFix = null
         val ic = currentInputConnection
         if (fix != null && ic != null && ic.getTextBeforeCursor(fix.second.length, 0)?.toString() == fix.second) {
@@ -2999,17 +3019,19 @@ class PillboardService : InputMethodService() {
     private fun space() {
         if (emojiSearch) { if (query.isNotEmpty() && query.last() != ' ') query.append(' '); updateSearchBar(); return }
         val ic = currentInputConnection ?: return
-        val c = suggestionCtx()
+        ownEditAt = SystemClock.uptimeMillis()
+        val before120 = ic.getTextBeforeCursor(120, 0)      // the one read of the text before the caret: context, stats and double-space all use it
+        val c = Suggestions.context(before120 ?: "")
         val mid = midWord(ic)
         if (statsOn()) {
-            if (ic.getTextBeforeCursor(1, 0)?.lastOrNull()?.isLetterOrDigit() == true) TypingStats.word(this)
+            if (before120?.lastOrNull()?.isLetterOrDigit() == true) TypingStats.word(this)
             TypingStats.key(this, " ")
         }
         if (!mid && Snippets.enabled(this) && rewriteAllowed() && snippetExpand(ic)) { afterEdit(); return }
         if (!mid && Prefs.bool(this, "autocorrect", true) && rewriteAllowed() && autoCorrect(ic, c)) { afterEdit(); return }
         if (!mid) learnWord(c)
         lastFix = null
-        val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
+        val before = before120?.takeLast(2)?.toString() ?: ""
         if (Prefs.bool(this, "dblspace", true) && rewriteAllowed() && before.length == 2 && before[1] == ' ' && before[0].isLetterOrDigit()) {
             ic.deleteSurroundingText(1, 0)
             ic.commitText(". ", 1)
@@ -3072,11 +3094,16 @@ class PillboardService : InputMethodService() {
         shift = if (caps != 0) Shift.ON else Shift.OFF
     }
 
+    private val stripNow = Runnable { updateStrip() }
+
+    /** Suggestions follow the key, not lead it: the press sound, haptic and animation run first, then one strip update (a burst of keys makes one). */
+    private fun scheduleStrip() { trHandler.removeCallbacks(stripNow); trHandler.post(stripNow) }
+
     private fun afterEdit(letterTyped: Boolean = false) {
         val prev = shift
         autoCap(letterTyped)
         if (prev != shift) updateShiftUi()
-        updateStrip()
+        scheduleStrip()
         if (translateMode && !noteMode) { trHandler.removeCallbacks(trDebounce); trHandler.postDelayed(trDebounce, 550) }
     }
 }

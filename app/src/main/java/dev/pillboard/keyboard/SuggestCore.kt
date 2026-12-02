@@ -212,8 +212,17 @@ internal class SuggestCore(private val lex: List<Lexicon>, val user: UserModel) 
         for (x in lex) {
             val r = x.prefixRange(lw)
             if (r.isEmpty()) continue
-            r.asSequence().filter { x.words[it] != lw }.sortedByDescending { x.logPAt(it) }.take(5)
-                .forEach { add(x.words[it], Kind.COMPLETE) }
+            // the best five by frequency, in one pass: a one-letter prefix spans thousands of words and this runs on every key
+            val topI = IntArray(5); val topP = FloatArray(5); var n = 0
+            for (i in r) {
+                if (x.words[i] == lw) continue
+                val p = x.logPAt(i)
+                if (n == 5 && p <= topP[4]) continue
+                var j = if (n < 5) n++ else 4
+                while (j > 0 && topP[j - 1] < p) { topP[j] = topP[j - 1]; topI[j] = topI[j - 1]; j-- }
+                topP[j] = p; topI[j] = i
+            }
+            for (k in 0 until n) add(x.words[topI[k]], Kind.COMPLETE)
         }
         user.words.subMap(lw, true, lw + '￿', true).entries.asSequence().filter { it.key != lw }
             .sortedByDescending { it.value.n }.take(5).forEach { add(it.key, Kind.COMPLETE) }
@@ -231,7 +240,11 @@ internal class SuggestCore(private val lex: List<Lexicon>, val user: UserModel) 
     private fun nearWords(lw: String, max: Float): List<Pair<String, Float>> {
         val out = HashMap<String, Float>()
         val lo = maxOf(2, lw.length - 2)
-        for (x in lex) for (len in lo..lw.length + 2) for (idx in x.withLength(len)) {
+        // this runs on the main thread on every key: a slow phone gets a partial answer instead of a stalled keyboard
+        val deadline = System.nanoTime() + 12_000_000L
+        var scanned = 0
+        scan@ for (x in lex) for (len in lo..lw.length + 2) for (idx in x.withLength(len)) {
+            if ((++scanned and 127) == 0 && System.nanoTime() > deadline) break@scan
             val w = x.words[idx]
             if (w == lw) continue
             val d = Fuzzy.cost(lw, w, max)
