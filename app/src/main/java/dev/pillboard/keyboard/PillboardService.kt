@@ -27,6 +27,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
+import kotlin.math.abs
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -734,7 +735,10 @@ class PillboardService : InputMethodService() {
         swapShell(BlurDir.UP) { panel = p; render() }
     }
 
-    private fun closePanel() = swapShell(BlurDir.DOWN) { panel = Panel.NONE; selecting = false; render() }
+    private fun closePanel() {
+        calcAnim?.cancel(); calcAnim = null      // a Sci morph still running would keep driving views that are about to go
+        swapShell(BlurDir.DOWN) { panel = Panel.NONE; selecting = false; render() }
+    }
 
     /**
      * Blur Replace of everything inside the shell: a bitmap of what is shown leaves (blur, fade, drift along [dir]) while
@@ -1420,6 +1424,8 @@ class PillboardService : InputMethodService() {
     private var calcRad = false
     private var calcMix = 0f                  // 0 = Basic, 1 = Scientific: the morph's progress
     private var calcBar: View? = null
+    private var calcBody: View? = null
+    private var calcKs = 1f                   // key text scale: keys shrink their glyphs with the row height when the keyboard is made lower
     private var calcExprTv: TextView? = null
     private var calcResTv: BlurTextView? = null
     private var calcChip: BlurTextView? = null
@@ -1431,10 +1437,11 @@ class PillboardService : InputMethodService() {
     private val calcSlots = ArrayList<CalcSlot>()
     private val calcSwaps = ArrayList<CalcSwap>()
 
+    private fun KeyView.cs(): KeyView { if (calcKs < 1f) setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textSize * calcKs); return this }
     private fun calcOp(ch: Char) = ch == '+' || ch == '−' || ch == '×' || ch == '÷' || ch == '-' || ch == '^'
     private fun calcDeg() = !calcRad
 
-    private fun calcShow() {
+    private fun calcShow(snap: Boolean = false) {
         val e = calcExpr.toString()
         val pure = e.isNotEmpty() && e.all { it.isDigit() || it == '.' }
         val top = if (calcDone) "$calcPrev =" else if (pure) "" else e
@@ -1444,7 +1451,7 @@ class PillboardService : InputMethodService() {
             else -> Calc.eval(e, calcDeg())?.let { "= " + Calc.format(it) } ?: ""
         }
         calcExprTv?.text = top
-        calcResTv?.setTextBlur(bottom, minGapMs = BlurTextTokens.RAPID_GAP_MS)
+        if (snap) calcResTv?.text = bottom else calcResTv?.setTextBlur(bottom, minGapMs = BlurTextTokens.RAPID_GAP_MS)
     }
 
     /** Anything the pad cannot calculate: the result says Error and the bar gives a small shake, like a wrong code. */
@@ -1522,20 +1529,48 @@ class PillboardService : InputMethodService() {
 
     /** Drives the Basic ⇄ Scientific morph: the function block's width, its keys' Blur Replace and the DEG / RAD chip, all from one value. */
     private fun calcApplyMix(m: Float) {
+        if (abs(m - calcMix) < 0.0015f && m != 0f && m != 1f) return       // a frame that would change nothing visible
         calcMix = m
         val w = (3f * m).coerceAtLeast(0f)
         val s = 1f - ((m - 0.2f) / 0.6f).coerceIn(0f, 1f)
+        val vis = if (m > 0.01f) View.VISIBLE else View.INVISIBLE
+        calcFx(s)
         for (c in calcSlots) {
             (c.slot.layoutParams as LinearLayout.LayoutParams).weight = w
-            c.slot.requestLayout()
-            c.content.visibility = if (m > 0.01f) View.VISIBLE else View.INVISIBLE
-            c.content.blurFx(s, BlurDir.RIGHT, 1)
+            if (c.content.visibility != vis) c.content.visibility = vis
+            c.slot.requestLayout()      // flags the slot and its row, so the row measures again; the rows share one layout pass
         }
         calcChip?.let { chip ->
             val lp = chip.layoutParams as LinearLayout.LayoutParams
             lp.width = (58.dp * m.coerceIn(0f, 1f)).toInt()
             chip.layoutParams = lp
             chip.alpha = ((m - 0.3f) / 0.7f).coerceIn(0f, 1f)
+        }
+    }
+
+    private var calcFxR = -1f
+    private var calcFxEffect: android.graphics.RenderEffect? = null
+
+    /**
+     * Blur Replace for the five function blocks at once (same scalar and drift as [blurFx]). They share one RenderEffect that is
+     * rebuilt only when the quantised radius changes, instead of five effects per frame.
+     */
+    private fun calcFx(s: Float) {
+        val c = s.coerceIn(0f, 1f); val k = 1f - c
+        val d = resources.displayMetrics.density
+        val sc = 1f - (1f - BlurTextTokens.SCALE_MIN) * 0.5f * c
+        val dx = -BlurTextTokens.SHIFT_DP * 1.5f * d * c
+        var changed = false
+        if (Build.VERSION.SDK_INT >= 31) {
+            val r = Math.round(BlurTextTokens.MAX_BLUR_DP * d * c / 0.5f) * 0.5f
+            if (r != calcFxR) {
+                calcFxR = r; changed = true
+                calcFxEffect = if (r > 0f) android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.DECAL) else null
+            }
+        }
+        for (cs in calcSlots) cs.content.apply {
+            alpha = k * k; scaleX = sc; scaleY = sc; translationX = dx
+            if (changed && Build.VERSION.SDK_INT >= 31) setRenderEffect(calcFxEffect)
         }
     }
 
@@ -1578,7 +1613,7 @@ class PillboardService : InputMethodService() {
     /** A function key: [normal] while 2nd is off, [second] while it is on; [act] gets the label that is showing. */
     private fun LinearLayout.fk(normal: String, second: String = normal, act: (String) -> Unit) {
         val k = pk(1f, if (calcSecond) second else normal) { act(if (calcSecond) second else normal) }
-        k.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, k.textSize * 0.82f)
+        k.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, k.textSize * 0.82f * calcKs)
         if (second != normal) calcSwaps.add(CalcSwap(k, normal, second))
     }
 
@@ -1592,34 +1627,45 @@ class PillboardService : InputMethodService() {
     private fun buildCalcPanel() = LinearLayout(themed).apply {
         orientation = LinearLayout.VERTICAL
         layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, panelH)
-        calcSlots.clear(); calcSwaps.clear()
+        calcSlots.clear(); calcSwaps.clear(); calcFxR = -1f
         calcSci = Prefs.bool(this@PillboardService, "calc_sci", false)
         calcRad = Prefs.bool(this@PillboardService, "calc_rad", false)
         calcMix = if (calcSci) 1f else 0f
         if (!calcSci) calcSecond = false
 
         // top bar: back, the expression (small) over the live result (large), the DEG / RAD chip, Insert
+        val barH = (panelH * 0.19f).toInt().coerceIn(44.dp, 54.dp)          // the bar follows the panel: a lower keyboard keeps its keys
+        val big = barH >= 50.dp
+        val rowH = (panelH - barH - 3.dp) / 5f
+        calcKs = (rowH / 44.dp).coerceIn(0.78f, 1f)
         val bar = panelBar("", "Insert", onAction = { calcInsert() })
-        (bar.layoutParams as LinearLayout.LayoutParams).height = 54.dp
+        (bar.layoutParams as LinearLayout.LayoutParams).height = barH
         bar.removeViewAt(1)
         val medium = ResourcesCompat.getFont(themed, R.font.gsr_medium)
         calcExprTv = TextView(themed).apply {
-            textSize = 12f; maxLines = 1; gravity = Gravity.END or Gravity.BOTTOM; alpha = 0.55f
-            ellipsize = android.text.TextUtils.TruncateAt.START; setTextColor(tokens.keyText)
+            textSize = if (big) 12f else 10.5f; maxLines = 1; gravity = Gravity.END or Gravity.BOTTOM; alpha = 0.55f
+            ellipsize = android.text.TextUtils.TruncateAt.START; setTextColor(tokens.keyText); includeFontPadding = false
         }
         calcResTv = BlurTextView(themed).apply {
-            textSize = 22f; maxLines = 1; gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            ellipsize = android.text.TextUtils.TruncateAt.START; setTextColor(tokens.keyText)
+            textSize = if (big) 22f else 19f; maxLines = 1; gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            ellipsize = android.text.TextUtils.TruncateAt.START; setTextColor(tokens.keyText); includeFontPadding = false
             if (medium != null) typeface = medium
         }
-        bar.addView(LinearLayout(themed).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; setPadding(6.dp, 0, 8.dp, 0)
-            addView(calcExprTv, lp(MATCH_PARENT, WRAP_CONTENT))
-            addView(calcResTv, lp(MATCH_PARENT, WRAP_CONTENT))
+        // the result sits on the bar's centre line, level with the back arrow, the DEG / RAD chip and Insert; the expression hangs above it
+        bar.addView(FrameLayout(themed).apply {
+            setPadding(6.dp, 0, 8.dp, 0)
+            addView(calcExprTv, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP or Gravity.END))
+            addView(calcResTv, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
         }, 1, lp(0, MATCH_PARENT, 1f))
         calcChip = BlurTextView(themed).apply {
             text = if (calcRad) "RAD" else "DEG"; textSize = 12f; gravity = Gravity.CENTER; maxLines = 1
-            setTextColor(tokens.keyText); background = tokens.stripItemBackground()
+            setTextColor(tokens.keyText)
+            val rad = Prefs.keyRadius(this@PillboardService).dp.toFloat()
+            fun shape(c: Int) = GradientDrawable().apply { setColor(c); cornerRadius = rad }       // a real key-coloured pill, not the strip's invisible-at-rest overlay
+            background = android.graphics.drawable.StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_pressed), shape(tokens.pressed))
+                addState(intArrayOf(), shape(tokens.key))
+            }
             if (medium != null) typeface = medium
             contentDescription = "Angle unit"
             setOnClickListener {
@@ -1630,12 +1676,13 @@ class PillboardService : InputMethodService() {
                 calcShow()
             }
         }
-        bar.addView(calcChip, 2, LinearLayout.LayoutParams(0, 30.dp).apply { gravity = Gravity.CENTER_VERTICAL; marginEnd = 4.dp })
+        bar.addView(calcChip, 2, LinearLayout.LayoutParams(0, minOf(30.dp, barH - 14.dp)).apply { gravity = Gravity.CENTER_VERTICAL; marginEnd = 4.dp })
         calcBar = bar
         addView(bar)
 
         val body = LinearLayout(themed).apply { orientation = LinearLayout.VERTICAL }
         addView(body, lp(MATCH_PARENT, 0, 1f))
+        calcBody = body
         body.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
             if (r - l == oldR - oldL) return@addOnLayoutChangeListener
             val w = ((r - l) * 3f / 7f).toInt().coerceAtLeast(1)
@@ -1646,14 +1693,14 @@ class PillboardService : InputMethodService() {
         body.group(1f, vertical = false) {
             calcSlot {
                 calcSecondKey = pk(1f, "2nd", if (calcSecond) KeyStyle.ACTIVE else KeyStyle.SPECIAL) { calcToggleSecond() }
-                    .also { it.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, it.textSize * 0.82f) }
+                    .also { it.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, it.textSize * 0.82f * calcKs) }
                 fk("π") { calcPress("π") }
                 fk("e") { calcPress("e") }
             }
-            pk(1f, "C") { calcPress("C") }
-            pk(1f, "Backspace", repeat = true, icon = R.drawable.ic_backspace) { calcPress("⌫") }
-            pk(1f, "%") { calcPress("%") }
-            pk(1f, "÷") { calcPress("÷") }
+            pk(1f, "C") { calcPress("C") }.cs()
+            pk(1f, "Backspace", repeat = true, icon = R.drawable.ic_backspace) { calcPress("⌫") }.also { it.iconSize = (22.dp * calcKs).toInt() }
+            pk(1f, "%") { calcPress("%") }.cs()
+            pk(1f, "÷") { calcPress("÷") }.cs()
         }
         val sciRows = listOf(
             listOf(Triple("sin", "sin⁻¹", true), Triple("cos", "cos⁻¹", true), Triple("tan", "tan⁻¹", true)),
@@ -1672,7 +1719,7 @@ class PillboardService : InputMethodService() {
                         }
                     }
                 }
-                row.forEach { k -> pk(1f, k, if (k[0].isDigit()) KeyStyle.LETTER else KeyStyle.SPECIAL) { calcPress(k) } }
+                row.forEach { k -> pk(1f, k, if (k[0].isDigit()) KeyStyle.LETTER else KeyStyle.SPECIAL) { calcPress(k) }.cs() }
             }
         }
         body.group(1f, vertical = false) {
@@ -1681,13 +1728,13 @@ class PillboardService : InputMethodService() {
                 fk("±") { calcPress("±") }
                 fk("Ans") { calcPress("Ans") }
             }
-            calcSciKey = pk(1f, "Sci", if (calcSci) KeyStyle.ACTIVE else KeyStyle.SPECIAL) { calcSetSci(!calcSci) }
-            pk(1f, "0", KeyStyle.LETTER) { calcPress("0") }
-            pk(1f, ".", KeyStyle.LETTER) { calcPress(".") }
-            pk(1f, "=", KeyStyle.ACCENT) { calcPress("=") }
+            calcSciKey = pk(1f, "Sci", if (calcSci) KeyStyle.ACTIVE else KeyStyle.SPECIAL) { calcSetSci(!calcSci) }.cs()
+            pk(1f, "0", KeyStyle.LETTER) { calcPress("0") }.cs()
+            pk(1f, ".", KeyStyle.LETTER) { calcPress(".") }.cs()
+            pk(1f, "=", KeyStyle.ACCENT) { calcPress("=") }.cs()
         }
         calcApplyMix(calcMix)
-        calcShow()
+        calcShow(snap = true)       // the panel arrives with Blur Replace already: its first text just sits there
     }
 
     /** Long-press alternates of a letter key: the built-in Latin set, plus Turkish / Polish letters when switched on in Settings > Extras. */

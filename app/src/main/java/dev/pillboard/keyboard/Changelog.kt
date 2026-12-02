@@ -13,6 +13,7 @@ object Changelog {
             "New engine: brackets, powers, functions, π, e, factorials and left-out multiplication (2π, 3(4)). 200+10% is still 220. Missing closing brackets are closed for you",
             "Very big or very small results switch to 1.2345E15 style. Anything it cannot calculate says Error with a small shake",
             "Sci, 2nd and DEG / RAD are remembered",
+            "On a lower keyboard the calculator bar and key text shrink with the height, so the keys keep their size and the grid stays balanced. The Sci morph is lighter: one shared blur for all function keys and one layout pass per frame",
         )),
         Entry("Wallpaper shell and smoother typing", listOf(
             "Build your own › Colors › Wallpaper shell: Tint, Palette or Window make the shell, keys and accent follow your wallpaper",

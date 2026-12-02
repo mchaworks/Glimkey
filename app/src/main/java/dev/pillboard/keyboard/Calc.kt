@@ -26,6 +26,8 @@ internal object Calc {
     /** Function tokens the panel puts into the expression (longest first, so sin⁻¹ wins over sin). */
     val FUNCS = listOf("sin⁻¹", "cos⁻¹", "tan⁻¹", "sin", "cos", "tan", "ln", "log")
 
+    private val PCT = Regex("[0-9.]+%+")
+
     private class P(val s: String, val deg: Boolean) {
         var i = 0
         fun peek() = if (i < s.length) s[i] else '\u0000'
@@ -41,7 +43,7 @@ internal object Calc {
         /** After + or −, a bare "10%" means 10% of what is on the left (200+10% = 220); anywhere else % is just ÷100. */
         fun operand(left: Double): Double {
             val st = i; val t = term()
-            return if (Regex("[0-9.]+%+").matches(s.substring(st, i))) left * t else t
+            return if (PCT.matches(s.substring(st, i))) left * t else t
         }
         fun term(): Double {
             var v = unary()
