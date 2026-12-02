@@ -125,3 +125,56 @@ t = t_of(2.4); held = (np.sin(2 * np.pi * D5 * t) + 0.8 * np.sin(2 * np.pi * A5 
 held *= smooth(np.clip((t - 0.2) / 0.7, 0, 1)) * smooth(np.clip((2.4 - t) / 1.2, 0, 1)) * 0.16
 place(buf, held, 0.35)
 save("end", reverb(buf, wet=0.34, tail=1.3, tau=0.4))
+
+# ---- the small ones: everything else that moves ----
+
+# rise: an element settles into place (staggered text, buttons, hints). A tiny, rounded tap.
+p = tone(659.25, 0.25, 0.004, 0.05, ((1, 1.0), (2, 0.12)), taus=(0.06, 0.03))
+save("rise", reverb(p, wet=0.1, tail=0.25, tau=0.12))
+
+# tick: one step of a number counting up. Dry and tiny; the app bends its pitch up as the number grows.
+save("tick", tone(880.0, 0.14, 0.002, 0.028, ((1, 1.0), (2, 0.1))))
+
+# fill: a bar, ring, gauge or dial filling. The glide follows the same ease-out curve as the animation (fast, then settling).
+t = t_of(1.7)
+sgrid = np.linspace(0, 1, 2000)
+bx = 3 * (1 - sgrid) ** 2 * sgrid * 0.2 + sgrid ** 3
+by = 3 * (1 - sgrid) * sgrid ** 2 + sgrid ** 3
+k = np.interp(np.clip(t / 1.4, 0, 1), bx, by)
+f1 = 293.66 * 2 ** k; f2 = 440.0 * 2 ** k
+ph1 = 2 * np.pi * np.cumsum(f1) / SR; ph2 = 2 * np.pi * np.cumsum(f2) / SR
+sig = np.sin(ph1) + 0.45 * np.sin(ph2) + 0.1 * np.sin(2 * ph1)
+sig *= smooth(np.clip(t / 0.09, 0, 1)) * smooth(np.clip((1.7 - t) / 0.45, 0, 1))
+save("fill", reverb(sig, wet=0.25, tail=0.7))
+
+# swish: the slide changes. A short, quiet breath.
+t = t_of(0.3); air = lowpass(band(rng.standard_normal(len(t)), 700, 3200), 3600)
+air *= np.sin(np.pi * np.clip(t / 0.28, 0, 1)) ** 2
+save("swish", reverb(air, wet=0.12, tail=0.3, tau=0.14))
+
+# foil: the scratched foil lets go. A short shimmer of grains with two tiny high bells.
+t = t_of(0.5); g = band(rng.standard_normal(len(t)), 3200, 9500)
+spark = np.clip(band(rng.standard_normal(len(t)), 20, 60) * 40 + 0.4, 0, 1)
+g = g * spark * smooth(np.clip(t / 0.01, 0, 1)) * np.exp(-t / 0.13)
+bells = np.zeros_like(t)
+place(bells, tone(1760.0, 0.3, 0.002, 0.06), 0.0); place(bells, 0.8 * tone(2349.3, 0.3, 0.002, 0.06), 0.07)
+save("foil", reverb(g / np.abs(g).max() * 0.6 + bells * 0.5, wet=0.2, tail=0.4, tau=0.15))
+
+# ---- the last few: what still moved in silence ----
+
+# check: the hairline ring on the card draws itself, then its tick lands. A short glass glide, then one small bell.
+t = t_of(0.95); u = np.clip(t / 0.45, 0, 1); ease = 1 - (1 - u) ** 3
+freq = D5 * (A5 / D5) ** ease; ph = 2 * np.pi * np.cumsum(freq) / SR
+glide = np.sin(ph) + 0.12 * np.sin(2 * ph)
+glide *= smooth(np.clip(t / 0.08, 0, 1)) * smooth(np.clip((0.5 - t) / 0.12, 0, 1)) * 0.7
+buf = np.zeros(int(SR * 1.5)); place(buf, glide, 0.0)
+place(buf, 0.6 * tone(Fs6, 1.0, 0.003, 0.3, BELL, taus=(0.3, 0.14, 0.08)), 0.45)
+save("check", reverb(buf, wet=0.26, tail=0.8, tau=0.3))
+
+# hold: a finger rests on the story and time pauses (and the same, a little higher, when it lets go). A tiny low, rounded tap.
+p = tone(D4, 0.3, 0.006, 0.07, ((1, 1.0), (2, 0.14)), taus=(0.08, 0.04))
+save("hold", reverb(lowpass(p, 1800), wet=0.1, tail=0.25, tau=0.12))
+
+# bar: one bar of a chart rising. The app plays it once per bar, a step higher each time.
+p = tone(D5, 0.3, 0.003, 0.06, ((1, 1.0), (2, 0.1)), taus=(0.07, 0.03))
+save("bar", reverb(p, wet=0.1, tail=0.25, tau=0.12))

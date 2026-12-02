@@ -84,7 +84,7 @@ internal class WrappedScreen(
     private val voucher = Voucher()
     private val titleTv = TextView(act)
     private val hint = TextView(act)
-    private val okBtn = ui.button("Okay", true) { onClose() }
+    private val okBtn = ui.button("Okay", true) { leave() }
     private val closeBtn = TextView(act)
     private var story: Story? = null
     private var autoHold = false
@@ -139,7 +139,7 @@ internal class WrappedScreen(
             text = "✕"; textSize = 16f; setTextColor(ui.onSurface); gravity = Gravity.CENTER; typeface = bold
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ui.surface); setStroke(1.dp, ui.hairline) }
             contentDescription = "Close"
-            setOnClickListener { onClose() }
+            setOnClickListener { leave() }
         }
         addView(closeBtn, LayoutParams(40.dp, 40.dp, Gravity.TOP or Gravity.END).apply { topMargin = 12.dp; marginEnd = 16.dp })
 
@@ -157,11 +157,22 @@ internal class WrappedScreen(
     }
 
     /** Back: the layer closes, whichever step it is on. */
-    fun back(): Boolean { onClose(); return true }
+    fun back(): Boolean { leave(); return true }
+
+    /** Closing: a quick breath, played fast so it ends before the layer has faded out. */
+    private fun leave() {
+        if (anim) WrappedSound.play(act, WrappedSound.Cue.SWISH, 1.8f, 0.8f)
+        onClose()
+    }
 
     fun start() {
         backdrop.moveTo(3)
+        WrappedSound.begin()
         WrappedSound.play(act, WrappedSound.Cue.INTRO)
+        if (anim) {      // the title and the hint settle in, each with a tiny tap
+            postDelayed({ WrappedSound.play(act, WrappedSound.Cue.RISE, 0.9f) }, 120L)
+            postDelayed({ WrappedSound.play(act, WrappedSound.Cue.RISE, 1.12f) }, 720L)
+        }
         fun rise(v: View, delay: Long, dy: Float) {
             if (!anim) { v.alpha = 1f; return }
             v.translationY = dy
@@ -172,6 +183,7 @@ internal class WrappedScreen(
         if (anim) { cardBox.rotation = -5f; cardBox.scaleX = 0.92f; cardBox.scaleY = 0.92f; cardBox.animate().rotation(0f).scaleX(1f).scaleY(1f).setStartDelay(150).setDuration(soft.settleMs).setInterpolator(soft).start() }
         rise(cardBox, 150, 110.dp.toFloat())
         front.play()
+        if (anim) postDelayed({ WrappedSound.play(act, WrappedSound.Cue.CHECK) }, 250L)      // the ring and tick draw after the same 250 ms
         postDelayed({ autoFlip() }, if (anim) 1900L else 400L)
     }
 
@@ -190,6 +202,7 @@ internal class WrappedScreen(
 
     private fun swapHint(t: String) {
         if (!anim) { hint.text = t; return }
+        WrappedSound.play(act, WrappedSound.Cue.RISE, 1.3f, 0.8f)
         hint.animate().alpha(0f).setStartDelay(0).setDuration(140).withEndAction {
             hint.text = t
             hint.animate().alpha(1f).setDuration(260).start()
@@ -233,6 +246,7 @@ internal class WrappedScreen(
             swapHint("Wrapped unlocks after a week with Glimkey.\nCome back in $left ${if (left == 1) "day" else "days"}.")
             okBtn.visibility = View.VISIBLE
             okBtn.animate().alpha(1f).setStartDelay(500).setDuration(300).start()
+            if (anim) postDelayed({ WrappedSound.play(act, WrappedSound.Cue.RISE, 1.0f) }, 560L)
         }
     }
 
@@ -244,6 +258,7 @@ internal class WrappedScreen(
         addView(s, childCount - 1, LayoutParams(-1, -1))      // under the close button
         s.applyInsets()
         onStoryStart()
+        if (anim) WrappedSound.play(act, WrappedSound.Cue.SWISH, 0.9f)      // the card gives way to the story
         s.animate().alpha(1f).setDuration(if (anim) 450 else 0).withEndAction {
             cardLayer.visibility = View.GONE; backdrop.visibility = View.GONE
         }.start()
@@ -381,6 +396,7 @@ internal class WrappedScreen(
         private fun reveal() {
             if (revealed) return
             revealed = true
+            WrappedSound.play(act, WrappedSound.Cue.FOIL)
             if (!anim) { foilA = 0f; scan(); return }
             ValueAnimator.ofFloat(1f, 0f).apply {
                 duration = 340
@@ -490,6 +506,8 @@ internal class WrappedScreen(
         private var bgAnim: ValueAnimator? = null
         private var tick: ValueAnimator? = null
         private var downAt = 0L
+        private var held = false
+        private val holdSound = Runnable { held = true; WrappedSound.play(act, WrappedSound.Cue.HOLD) }
         private val dur = 5200L
 
         init {
@@ -513,13 +531,22 @@ internal class WrappedScreen(
             addView(host, LayoutParams(-1, -1))
             touch.setOnTouchListener { v, e ->
                 when (e.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> { downAt = e.eventTime; tick?.pause(); host.animate().scaleX(0.985f).scaleY(0.985f).setDuration(150).start() }
+                    MotionEvent.ACTION_DOWN -> {
+                        downAt = e.eventTime; tick?.pause(); host.animate().scaleX(0.985f).scaleY(0.985f).setDuration(150).start()
+                        held = false; host.removeCallbacks(holdSound); if (anim) host.postDelayed(holdSound, 240L)      // only a real hold makes a sound, a tap does not
+                    }
                     MotionEvent.ACTION_UP -> {
+                        host.removeCallbacks(holdSound)
                         host.animate().scaleX(1f).scaleY(1f).setDuration(220).start()
                         tick?.resume()
+                        if (held) { held = false; WrappedSound.play(act, WrappedSound.Cue.HOLD, 1.4f, 0.8f) }
                         if (e.eventTime - downAt < 240) { if (e.x < v.width * 0.3f) prev() else next() }
                     }
-                    MotionEvent.ACTION_CANCEL -> { host.animate().scaleX(1f).scaleY(1f).setDuration(220).start(); tick?.resume() }
+                    MotionEvent.ACTION_CANCEL -> {
+                        host.removeCallbacks(holdSound)
+                        host.animate().scaleX(1f).scaleY(1f).setDuration(220).start(); tick?.resume()
+                        if (held) { held = false; WrappedSound.play(act, WrappedSound.Cue.HOLD, 1.4f, 0.8f) }
+                    }
                 }
                 true
             }
@@ -527,7 +554,7 @@ internal class WrappedScreen(
             addView(seg, LayoutParams(-1, 3.dp, Gravity.TOP).apply { setMargins(16.dp, 12.dp, 16.dp, 0) })
             endRow.orientation = LinearLayout.HORIZONTAL; endRow.alpha = 0f; endRow.visibility = View.INVISIBLE
             if (hasData) endRow.addView(pill("Share", true) { shareCard() }, LinearLayout.LayoutParams(0, 52.dp, 1f).apply { marginEnd = 10.dp })
-            endRow.addView(pill("Done", false) { onClose() }, LinearLayout.LayoutParams(0, 52.dp, 1f))
+            endRow.addView(pill("Done", false) { leave() }, LinearLayout.LayoutParams(0, 52.dp, 1f))
             addView(endRow, LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(20.dp, 0, 20.dp, 16.dp) })
         }
 
@@ -559,14 +586,20 @@ internal class WrappedScreen(
             if (anim) b.kids.forEachIndexed { k, v ->
                 v.alpha = 0f; v.translationY = 26.dp.toFloat()
                 v.animate().alpha(1f).translationY(0f).setStartDelay(160L + k * 90L).setDuration(soft.settleMs).setInterpolator(soft).start()
+                // each line settles with its own tiny tap, a little higher than the one before
+                host.postDelayed({ if (idx == i) WrappedSound.play(act, WrappedSound.Cue.RISE, 0.85f + 0.07f * k) }, 160L + k * 90L)
             }
+            if (anim && old != null) WrappedSound.play(act, WrappedSound.Cue.SWISH, if (dir > 0) 1f else 0.8f)
             b.play()
             // one pluck per slide, a step higher each time; the last slide resolves
             if (i == slides.size - 1 && slides.size > 1) WrappedSound.play(act, WrappedSound.Cue.END)
             else WrappedSound.play(act, WrappedSound.Cue.SLIDE, WrappedSound.slideRate(i))
             seg.set(i, 0f)
             val last = i == slides.size - 1
-            if (last) { seg.set(i, 1f); endRow.visibility = View.VISIBLE; endRow.animate().alpha(1f).setStartDelay(500).setDuration(300).start() }
+            if (last) {
+                seg.set(i, 1f); endRow.visibility = View.VISIBLE; endRow.animate().alpha(1f).setStartDelay(500).setDuration(300).start()
+                if (anim) host.postDelayed({ if (idx == i) WrappedSound.play(act, WrappedSound.Cue.RISE, 1.25f) }, 560L)
+            }
             else {
                 endRow.animate().cancel(); endRow.alpha = 0f; endRow.visibility = View.INVISIBLE
                 if (anim) startTick()
@@ -652,9 +685,16 @@ internal class WrappedScreen(
         private fun countUp(t: TextView, to: Int, delay: Long = 380L, fmt: (Int) -> String = { Wrapped.n(it) }) {
             if (!anim || to == 0) { t.text = fmt(to); return }
             t.text = fmt(0)
+            var step = 0
             val a = ValueAnimator.ofInt(0, to).apply {
                 startDelay = delay; duration = 1300; interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
-                addUpdateListener { t.text = fmt(it.animatedValue as Int) }
+                addUpdateListener {
+                    val v = it.animatedValue as Int
+                    t.text = fmt(v)
+                    // a tick for every 1/24 of the way, so the ticks come fast and then slow down with the number
+                    val s = (v.toLong() * 24 / to).toInt()
+                    if (s > step) { step = s; WrappedSound.play(act, WrappedSound.Cue.TICK, 0.8f + 0.9f * s / 24f, 0.7f) }
+                }
             }
             live += a; a.start()
         }
@@ -832,17 +872,36 @@ private abstract class Prog(ctx: android.content.Context) : View(ctx) {
     protected var k = 0f
     private var a: ValueAnimator? = null
     protected val d = resources.displayMetrics.density
+    private val fillSound = Runnable { WrappedSound.play(context, WrappedSound.Cue.FILL) }
+    private val ease = PathInterpolator(0.2f, 0f, 0f, 1f)
+    private val pops = ArrayList<Runnable>()
+
+    /** Values of [k] at which one part of the picture starts to rise (a bar), each given a small sound of its own. */
+    protected open fun starts(): List<Float> = emptyList()
+    /** The sound of the i-th part starting: a note of the scale for a bar, unless a picture says otherwise. */
+    protected open fun pop(i: Int) { WrappedSound.play(context, WrappedSound.Cue.BAR, WrappedSound.barRate(i)) }
+
+    private fun clearSounds() { removeCallbacks(fillSound); pops.forEach { removeCallbacks(it) }; pops.clear() }
+
     fun go(on: Boolean, delay: Long = 380L, ms: Long = 1400L) {
-        a?.cancel()
+        a?.cancel(); clearSounds()
         if (!on) { k = 1f; invalidate(); return }
         k = 0f; invalidate()
+        postDelayed(fillSound, delay)       // the glide rises with the same ease-out as the fill
+        starts().forEachIndexed { i, kv ->
+            // when does the ease-out reach kv? the sound waits until then, so it lands with the bar
+            var lo = 0f; var hi = 1f
+            repeat(14) { val m = (lo + hi) / 2f; if (ease.getInterpolation(m) < kv) lo = m else hi = m }
+            val r = Runnable { pop(i) }
+            pops += r; postDelayed(r, delay + (hi * ms).toLong())
+        }
         a = ValueAnimator.ofFloat(0f, 1f).apply {
-            startDelay = delay; duration = ms; interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
+            startDelay = delay; duration = ms; interpolator = ease
             addUpdateListener { k = it.animatedValue as Float; invalidate() }
             start()
         }
     }
-    override fun onDetachedFromWindow() { a?.cancel(); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { a?.cancel(); clearSounds(); super.onDetachedFromWindow() }
 }
 
 /** Half-circle speed gauge. */
@@ -876,6 +935,7 @@ private class Bars(ctx: android.content.Context, private val values: List<Int>, 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val r = RectF()
+    override fun starts(): List<Float> = values.indices.filter { values[it] > 0 }.map { (0.12f * it + 0.1f) / (1f + 0.12f * values.size) }.map { it.coerceAtMost(0.97f) }
     override fun onDraw(c: Canvas) {
         val n = values.size
         if (n == 0) return
@@ -903,6 +963,10 @@ private class Bars(ctx: android.content.Context, private val values: List<Int>, 
 private class Dial(ctx: android.content.Context, private val values: List<Int>, private val peak: Int, private val centre: String, private val accent: Int) : Prog(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    // like the numbers counting up: one dry tick per hour that has typing, climbing as the ticks grow around the dial
+    private val used = values.indices.filter { values[it] > 0 }
+    override fun starts(): List<Float> = used.map { ((it * 0.025f + 0.05f) / 1.5f).coerceAtMost(0.97f) }
+    override fun pop(i: Int) { WrappedSound.play(context, WrappedSound.Cue.TICK, 0.8f + 0.9f * i / used.size.coerceAtLeast(1), 0.6f) }
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val cx = w / 2f; val cy = height / 2f
         val r0 = w * 0.27f; val maxLen = w * 0.2f; val minLen = 5f * d
