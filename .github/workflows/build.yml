@@ -69,3 +69,14 @@ jobs:
             --notes-file release-notes.md \
             --target "${{ github.sha }}" \
             --latest
+      - name: Announce on Telegram (only when 1.x goes up)
+        if: github.event_name != 'pull_request'
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHANNEL_ID: "@Glimworks"
+          SCREENSHOTS_URL: "https://t.me/donatemcha/24?single"
+          GITHUB_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          pip install -q pillow requests fonttools
+          python tools/announce/announce.py
