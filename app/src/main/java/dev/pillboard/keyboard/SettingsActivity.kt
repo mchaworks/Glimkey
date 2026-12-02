@@ -176,7 +176,7 @@ class SettingsActivity : Activity() {
                 ui.value("Manage snippets", "${Snippets.all(this).size} saved") { showSnippets() }
             },
             Item(Page.EXTRAS, "Calculator", "calculator math calc strip button panel", group = "Calculator") {
-                ui.toggle("Calculator", "Adds a calculator to the strip button. Hold or swipe the button to switch to it.", "calc", false) { renderBody() }
+                ui.toggle("Calculator", "Adds a calculator (with a scientific mode) to the strip button. Hold or swipe the button to switch to it.", "calc", false) { renderBody() }
             },
             Item(Page.EXTRAS, "Turkish letters", "turkish ş ğ ı long press hold alternate extra letters accents", group = "Extra letters") {
                 ui.toggle("Turkish letters", "ş, ğ and ı when you hold S, G and I", "alts_tr", false)

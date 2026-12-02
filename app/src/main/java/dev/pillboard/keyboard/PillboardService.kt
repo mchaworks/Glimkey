@@ -1409,73 +1409,285 @@ class PillboardService : InputMethodService() {
     }
 
     // ---- calculator: a panel like Text editing, keys on the same grid, the result is typed into the field with Insert ----
+    // Basic is the 4-column pad. Sci opens a 3-column block of functions on its left: the block grows out of the pad (the pad's
+    // columns narrow with it) while its keys arrive with Blur Replace. 2nd swaps seven labels with the same Blur Replace.
     private val calcExpr = StringBuilder()
     private var calcDone = false
-    private var calcTitle: TextView? = null
+    private var calcPrev = ""                 // the expression a finished result came from: small and grey above the result
+    private var calcAns = ""
+    private var calcSci = false
+    private var calcSecond = false
+    private var calcRad = false
+    private var calcMix = 0f                  // 0 = Basic, 1 = Scientific: the morph's progress
+    private var calcBar: View? = null
+    private var calcExprTv: TextView? = null
+    private var calcResTv: BlurTextView? = null
+    private var calcChip: BlurTextView? = null
+    private var calcSciKey: KeyView? = null
+    private var calcSecondKey: KeyView? = null
+    private var calcAnim: android.animation.ValueAnimator? = null
+    private class CalcSlot(val slot: FrameLayout, val content: LinearLayout)
+    private class CalcSwap(val key: KeyView, val normal: String, val second: String)
+    private val calcSlots = ArrayList<CalcSlot>()
+    private val calcSwaps = ArrayList<CalcSwap>()
 
-    private fun calcOp(ch: Char) = ch == '+' || ch == '−' || ch == '×' || ch == '÷' || ch == '-'
-    private fun calcShow() { calcTitle?.text = if (calcExpr.isEmpty()) "0" else calcExpr.toString() }
+    private fun calcOp(ch: Char) = ch == '+' || ch == '−' || ch == '×' || ch == '÷' || ch == '-' || ch == '^'
+    private fun calcDeg() = !calcRad
+
+    private fun calcShow() {
+        val e = calcExpr.toString()
+        val pure = e.isNotEmpty() && e.all { it.isDigit() || it == '.' }
+        val top = if (calcDone) "$calcPrev =" else if (pure) "" else e
+        val bottom = when {
+            e.isEmpty() -> "0"
+            calcDone || pure -> e
+            else -> Calc.eval(e, calcDeg())?.let { "= " + Calc.format(it) } ?: ""
+        }
+        calcExprTv?.text = top
+        calcResTv?.setTextBlur(bottom, minGapMs = BlurTextTokens.RAPID_GAP_MS)
+    }
+
+    /** Anything the pad cannot calculate: the result says Error and the bar gives a small shake, like a wrong code. */
+    private fun calcError() {
+        calcResTv?.setTextBlur("Error")
+        Haptics.play(this, android.view.HapticFeedbackConstants.LONG_PRESS)
+        val b = calcBar ?: return
+        if (!animationsOn(this)) return
+        android.animation.ObjectAnimator.ofFloat(b, "translationX", 0f, -8.dp.toFloat(), 7.dp.toFloat(), -5.dp.toFloat(), 3.dp.toFloat(), 0f).apply { duration = 300; start() }
+    }
+
+    /** A key that carries on from a finished result (+ − × ÷ ^ ! % ±) instead of starting a new sum. */
+    private fun calcContinues(k: String) = k.isNotEmpty() && (k[0] in "+−×÷^!%" || k == "±" || k == "x²" || k == "1/x" || k == "⌫" || k == "=")
 
     private fun calcPress(k: String) {
-        if (calcDone && k.length == 1 && (k[0].isDigit() || k[0] == '.')) { calcExpr.setLength(0) }
+        if (calcDone && k == "=") return
+        if (calcDone && !calcContinues(k)) { calcExpr.setLength(0); calcPrev = "" }
         if (calcDone && k != "=") calcDone = false
+        val e = calcExpr
+        val last = if (e.isEmpty()) ' ' else e.last()
+        val operandEnd = last.isDigit() || last == ')' || last == 'π' || last == 'e' || last == '!' || last == '%'
         when (k) {
-            "C" -> calcExpr.setLength(0)
-            "⌫" -> if (calcExpr.isNotEmpty()) calcExpr.setLength(calcExpr.length - 1)
-            "=" -> {
-                val v = Calc.eval(calcExpr.toString().trimEnd('+', '−', '×', '÷', '-'))
-                if (v == null) { if (calcExpr.isNotEmpty()) calcTitle?.text = "Error"; return }
-                val r = Calc.format(v); calcExpr.setLength(0); calcExpr.append(r); calcDone = true
+            "C" -> { e.setLength(0); calcPrev = "" }
+            "⌫" -> {
+                val tok = (Calc.FUNCS.map { it + "(" } + listOf("√(", "^(1/")).firstOrNull { e.endsWith(it) }
+                if (tok != null) e.setLength(e.length - tok.length) else if (e.isNotEmpty()) e.setLength(e.length - 1)
+                if (calcDone) calcDone = false
             }
-            "%" -> if (calcExpr.isNotEmpty() && calcExpr.last().isDigit()) calcExpr.append('%')
-            "+", "−", "×", "÷" -> {
-                if (calcExpr.isEmpty()) { if (k == "−") calcExpr.append('−') }
-                else if (calcOp(calcExpr.last())) { if (calcExpr.length > 1) { calcExpr.setLength(calcExpr.length - 1); calcExpr.append(k) } }
-                else calcExpr.append(k)
+            "=" -> {
+                val v = Calc.eval(e.toString(), calcDeg())
+                if (v == null) { if (e.isNotEmpty()) calcError(); return }
+                val r = Calc.format(v)
+                calcPrev = e.toString(); e.setLength(0); e.append(r); calcDone = true; calcAns = r
+            }
+            "%", "!" -> if (operandEnd) e.append(k)
+            "+", "−", "×", "÷", "^" -> {
+                if (e.isEmpty()) { if (k == "−") e.append('−') }
+                else if (last == '(') { if (k == "−") e.append('−') }
+                else if (calcOp(last)) { if (e.length > 1 && !(k == "^" && last == '−')) { e.setLength(e.length - 1); e.append(k) } }
+                else e.append(k)
             }
             "." -> {
-                val cur = calcExpr.substring(calcExpr.indexOfLast { calcOp(it) } + 1)
-                if (!cur.contains('.')) calcExpr.append(if (cur.isEmpty()) "0." else ".")
+                val cur = e.toString().takeLastWhile { it.isDigit() || it == '.' }
+                if (!cur.contains('.')) e.append(if (cur.isEmpty()) "0." else ".")
             }
-            else -> calcExpr.append(k)
+            "( )" -> {
+                val open = e.count { it == '(' }; val close = e.count { it == ')' }
+                if (open > close && operandEnd) e.append(')') else e.append('(')
+            }
+            "±" -> {
+                var j = e.length
+                while (j > 0 && (e[j - 1].isDigit() || e[j - 1] == '.')) j--
+                if (j == e.length) {
+                    if (e.isEmpty() || calcOp(last) || last == '(') { if (last == '−') e.setLength(e.length - 1) else e.append('−') }
+                } else if (j == 0) e.insert(0, '−')
+                else when (e[j - 1]) {
+                    '−' -> if (j == 1 || calcOp(e[j - 2]) || e[j - 2] == '(') e.deleteCharAt(j - 1) else e.setCharAt(j - 1, '+')
+                    '+' -> e.setCharAt(j - 1, '−')
+                    else -> e.insert(j, '−')
+                }
+            }
+            "Ans" -> if (calcAns.isNotEmpty()) e.append(calcAns)
+            "x²" -> if (operandEnd) e.append("^2")
+            "1/x" -> if (operandEnd) e.append("^(−1)")
+            else -> e.append(k)
         }
         calcShow()
     }
 
     private fun calcInsert() {
-        val v = Calc.eval(calcExpr.toString().trimEnd('+', '−', '×', '÷', '-')) ?: return
+        val v = Calc.eval(calcExpr.toString(), calcDeg()) ?: return
         currentInputConnection?.commitText(Calc.format(v), 1)
         afterEdit(); closePanel()
+    }
+
+    /** Drives the Basic ⇄ Scientific morph: the function block's width, its keys' Blur Replace and the DEG / RAD chip, all from one value. */
+    private fun calcApplyMix(m: Float) {
+        calcMix = m
+        val w = (3f * m).coerceAtLeast(0f)
+        val s = 1f - ((m - 0.2f) / 0.6f).coerceIn(0f, 1f)
+        for (c in calcSlots) {
+            (c.slot.layoutParams as LinearLayout.LayoutParams).weight = w
+            c.slot.requestLayout()
+            c.content.visibility = if (m > 0.01f) View.VISIBLE else View.INVISIBLE
+            c.content.blurFx(s, BlurDir.RIGHT, 1)
+        }
+        calcChip?.let { chip ->
+            val lp = chip.layoutParams as LinearLayout.LayoutParams
+            lp.width = (58.dp * m.coerceIn(0f, 1f)).toInt()
+            chip.layoutParams = lp
+            chip.alpha = ((m - 0.3f) / 0.7f).coerceIn(0f, 1f)
+        }
+    }
+
+    private fun calcSetSci(on: Boolean) {
+        if (calcSci == on) return
+        calcSci = on
+        Prefs.setBool(this, "calc_sci", on)
+        calcSciKey?.setKeyStyle(if (on) KeyStyle.ACTIVE else KeyStyle.SPECIAL)
+        val from = calcMix; val to = if (on) 1f else 0f
+        calcAnim?.cancel()
+        if (!animationsOn(this) || root?.isLaidOut != true) { calcApplyMix(to); return }
+        val p = MorphPresets.container(tokens)
+        calcAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = p.ms; interpolator = p.curve
+            addUpdateListener { calcApplyMix(from + (to - from) * (it.animatedValue as Float)) }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: android.animation.Animator) { calcApplyMix(to) }
+            })
+            start()
+        }
+    }
+
+    private fun calcToggleSecond() {
+        calcSecond = !calcSecond
+        calcSecondKey?.setKeyStyle(if (calcSecond) KeyStyle.ACTIVE else KeyStyle.SPECIAL)
+        val dir = if (calcSecond) BlurDir.UP else BlurDir.DOWN
+        for (c in calcSwaps) c.key.morphLabel(if (calcSecond) c.second else c.normal, dir = dir)
+    }
+
+    /** The function block of one row: a clipping slot whose width the morph drives, holding keys at their final size. */
+    private fun LinearLayout.calcSlot(build: LinearLayout.() -> Unit) {
+        val content = LinearLayout(themed).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; build() }
+        val slot = FrameLayout(themed)
+        val w0 = (((root?.width ?: 0) - (root?.paddingLeft ?: 0) - (root?.paddingRight ?: 0)) * 3f / 7f).toInt().coerceAtLeast(1)
+        slot.addView(content, FrameLayout.LayoutParams(w0, MATCH_PARENT, Gravity.END))
+        addView(slot, lp(0, MATCH_PARENT, 3f * calcMix))
+        calcSlots.add(CalcSlot(slot, content))
+    }
+
+    /** A function key: [normal] while 2nd is off, [second] while it is on; [act] gets the label that is showing. */
+    private fun LinearLayout.fk(normal: String, second: String = normal, act: (String) -> Unit) {
+        val k = pk(1f, if (calcSecond) second else normal) { act(if (calcSecond) second else normal) }
+        k.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, k.textSize * 0.82f)
+        if (second != normal) calcSwaps.add(CalcSwap(k, normal, second))
+    }
+
+    private fun calcFn(label: String) = when (label) {
+        "eˣ" -> "e^("; "10ˣ" -> "10^("; "xʸ" -> "^"; "ʸ√x" -> "^(1/"; "x!" -> "!"
+        "√" -> "√("
+        "sin", "cos", "tan", "sin⁻¹", "cos⁻¹", "tan⁻¹", "ln", "log" -> "$label("
+        else -> label
     }
 
     private fun buildCalcPanel() = LinearLayout(themed).apply {
         orientation = LinearLayout.VERTICAL
         layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, panelH)
-        val bar = panelBar("0", "Insert", onAction = { calcInsert() })
-        calcTitle = (bar.getChildAt(1) as TextView).apply {
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END; textSize = 22f; maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.START
+        calcSlots.clear(); calcSwaps.clear()
+        calcSci = Prefs.bool(this@PillboardService, "calc_sci", false)
+        calcRad = Prefs.bool(this@PillboardService, "calc_rad", false)
+        calcMix = if (calcSci) 1f else 0f
+        if (!calcSci) calcSecond = false
+
+        // top bar: back, the expression (small) over the live result (large), the DEG / RAD chip, Insert
+        val bar = panelBar("", "Insert", onAction = { calcInsert() })
+        (bar.layoutParams as LinearLayout.LayoutParams).height = 54.dp
+        bar.removeViewAt(1)
+        val medium = ResourcesCompat.getFont(themed, R.font.gsr_medium)
+        calcExprTv = TextView(themed).apply {
+            textSize = 12f; maxLines = 1; gravity = Gravity.END or Gravity.BOTTOM; alpha = 0.55f
+            ellipsize = android.text.TextUtils.TruncateAt.START; setTextColor(tokens.keyText)
         }
+        calcResTv = BlurTextView(themed).apply {
+            textSize = 22f; maxLines = 1; gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            ellipsize = android.text.TextUtils.TruncateAt.START; setTextColor(tokens.keyText)
+            if (medium != null) typeface = medium
+        }
+        bar.addView(LinearLayout(themed).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; setPadding(6.dp, 0, 8.dp, 0)
+            addView(calcExprTv, lp(MATCH_PARENT, WRAP_CONTENT))
+            addView(calcResTv, lp(MATCH_PARENT, WRAP_CONTENT))
+        }, 1, lp(0, MATCH_PARENT, 1f))
+        calcChip = BlurTextView(themed).apply {
+            text = if (calcRad) "RAD" else "DEG"; textSize = 12f; gravity = Gravity.CENTER; maxLines = 1
+            setTextColor(tokens.keyText); background = tokens.stripItemBackground()
+            if (medium != null) typeface = medium
+            contentDescription = "Angle unit"
+            setOnClickListener {
+                calcRad = !calcRad
+                Prefs.setBool(this@PillboardService, "calc_rad", calcRad)
+                Haptics.play(this@PillboardService, HAPTIC_SPECIAL)
+                setTextBlur(if (calcRad) "RAD" else "DEG")
+                calcShow()
+            }
+        }
+        bar.addView(calcChip, 2, LinearLayout.LayoutParams(0, 30.dp).apply { gravity = Gravity.CENTER_VERTICAL; marginEnd = 4.dp })
+        calcBar = bar
         addView(bar)
-        calcShow()
+
         val body = LinearLayout(themed).apply { orientation = LinearLayout.VERTICAL }
         addView(body, lp(MATCH_PARENT, 0, 1f))
+        body.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
+            if (r - l == oldR - oldL) return@addOnLayoutChangeListener
+            val w = ((r - l) * 3f / 7f).toInt().coerceAtLeast(1)
+            for (c in calcSlots) (c.content.layoutParams as FrameLayout.LayoutParams).let { if (it.width != w) { it.width = w; c.content.layoutParams = it } }
+        }
+
+        // left block rows (3 keys each) then the pad's own 4 keys
         body.group(1f, vertical = false) {
+            calcSlot {
+                calcSecondKey = pk(1f, "2nd", if (calcSecond) KeyStyle.ACTIVE else KeyStyle.SPECIAL) { calcToggleSecond() }
+                    .also { it.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, it.textSize * 0.82f) }
+                fk("π") { calcPress("π") }
+                fk("e") { calcPress("e") }
+            }
             pk(1f, "C") { calcPress("C") }
             pk(1f, "Backspace", repeat = true, icon = R.drawable.ic_backspace) { calcPress("⌫") }
             pk(1f, "%") { calcPress("%") }
             pk(1f, "÷") { calcPress("÷") }
         }
-        for (row in listOf(listOf("7", "8", "9", "×"), listOf("4", "5", "6", "−"), listOf("1", "2", "3", "+"))) {
+        val sciRows = listOf(
+            listOf(Triple("sin", "sin⁻¹", true), Triple("cos", "cos⁻¹", true), Triple("tan", "tan⁻¹", true)),
+            listOf(Triple("ln", "eˣ", true), Triple("log", "10ˣ", true), Triple("√", "x²", true)),
+            listOf(Triple("xʸ", "ʸ√x", true), Triple("( )", "( )", false), Triple("x!", "x!", false)),
+        )
+        val padRows = listOf(listOf("7", "8", "9", "×"), listOf("4", "5", "6", "−"), listOf("1", "2", "3", "+"))
+        for ((ri, row) in padRows.withIndex()) {
             body.group(1f, vertical = false) {
+                calcSlot {
+                    for ((n, s, _) in sciRows[ri]) fk(n, s) { lbl ->
+                        when (lbl) {
+                            "( )" -> calcPress("( )")
+                            "x²" -> calcPress("x²")
+                            else -> calcPress(calcFn(lbl))
+                        }
+                    }
+                }
                 row.forEach { k -> pk(1f, k, if (k[0].isDigit()) KeyStyle.LETTER else KeyStyle.SPECIAL) { calcPress(k) } }
             }
         }
         body.group(1f, vertical = false) {
-            pk(2f, "0", KeyStyle.LETTER) { calcPress("0") }
+            calcSlot {
+                fk("1/x") { calcPress("1/x") }
+                fk("±") { calcPress("±") }
+                fk("Ans") { calcPress("Ans") }
+            }
+            calcSciKey = pk(1f, "Sci", if (calcSci) KeyStyle.ACTIVE else KeyStyle.SPECIAL) { calcSetSci(!calcSci) }
+            pk(1f, "0", KeyStyle.LETTER) { calcPress("0") }
             pk(1f, ".", KeyStyle.LETTER) { calcPress(".") }
             pk(1f, "=", KeyStyle.ACCENT) { calcPress("=") }
         }
+        calcApplyMix(calcMix)
+        calcShow()
     }
 
     /** Long-press alternates of a letter key: the built-in Latin set, plus Turkish / Polish letters when switched on in Settings > Extras. */
@@ -2112,7 +2324,7 @@ class PillboardService : InputMethodService() {
         StripFeature.CLIPBOARD -> openPanel(Panel.CLIPBOARD)
         StripFeature.NOTES -> openPanel(Panel.NOTES)
         StripFeature.TEXT_EDIT -> openPanel(Panel.EDIT)
-        StripFeature.CALC -> { calcExpr.setLength(0); calcDone = false; openPanel(Panel.CALC) }
+        StripFeature.CALC -> { calcExpr.setLength(0); calcDone = false; calcPrev = ""; openPanel(Panel.CALC) }
         StripFeature.EMOJI -> setEmoji(true)
         StripFeature.REPEAT -> repeatLast()
         StripFeature.SETTINGS -> openApp()

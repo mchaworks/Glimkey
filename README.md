@@ -63,7 +63,7 @@ Every theme remembers its own key shape and spacing.
 Everything under Settings › Extras is off by default, so the keyboard stays clean.
 
 - **Snippets:** type a shortcut such as `;mail` and a space to insert your saved text
-- **Calculator:** a strip button panel built like Text editing; Insert types the result
+- **Calculator:** a strip button panel built like Text editing; Insert types the result. Sci opens a function block (trig, logs, powers, π, e, factorials, brackets, DEG/RAD) with a live result above the keys
 - **Weekly recap:** your week in typing against last week, with 12 achievements and a Share button. Counts only, never your text
 - **Extra letters:** Turkish (ş ğ ı) and Polish (ą ć ę ł ń ś ź ż) letters on long-press
 

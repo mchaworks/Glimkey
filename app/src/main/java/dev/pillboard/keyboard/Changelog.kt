@@ -5,6 +5,15 @@ object Changelog {
     class Entry(val title: String, val notes: List<String>)
 
     val entries = listOf(
+        Entry("Scientific calculator", listOf(
+            "Calculator: tap Sci and a block of functions grows out of the pad on its left (2nd, π, e, sin, cos, tan, ln, log, √, xʸ, ( ), x!, 1/x, ±, Ans). The pad narrows with it, the keys arrive with Blur Replace, and the panel keeps its height",
+            "The top bar now shows your sum small and grey with the live result under it, so you see the answer before you press =",
+            "2nd swaps sin, cos, tan, ln, log, √ and xʸ for sin⁻¹, cos⁻¹, tan⁻¹, eˣ, 10ˣ, x² and ʸ√x with the same Blur Replace as the keyboard's own labels",
+            "DEG / RAD chip in the bar. sin 180° is exactly 0",
+            "New engine: brackets, powers, functions, π, e, factorials and left-out multiplication (2π, 3(4)). 200+10% is still 220. Missing closing brackets are closed for you",
+            "Very big or very small results switch to 1.2345E15 style. Anything it cannot calculate says Error with a small shake",
+            "Sci, 2nd and DEG / RAD are remembered",
+        )),
         Entry("Wallpaper shell and smoother typing", listOf(
             "Build your own › Colors › Wallpaper shell: Tint, Palette or Window make the shell, keys and accent follow your wallpaper",
             "Window shows a soft copy of the wallpaper behind the keys, or a soft color mesh when Android does not share it",
