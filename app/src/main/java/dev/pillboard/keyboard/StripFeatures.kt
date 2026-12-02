@@ -1,0 +1,31 @@
+package dev.pillboard.keyboard
+
+import android.content.Context
+
+/** Features the top-right strip button can carry (Notes: saved notes, edited in a dock like Translate). Swipe up/down on the button cycles them; hold shows them all. */
+internal enum class StripFeature(val id: String, val label: String, val icon: Int) {
+    TRANSLATE("translate", "Translate", R.drawable.ic_translate),
+    CLIPBOARD("clipboard", "Clipboard", R.drawable.ic_clipboard),
+    NOTES("notes", "Notes", R.drawable.ic_notes),
+    TEXT_EDIT("text_edit", "Text editing", R.drawable.ic_text_edit),
+    CALC("calc", "Calculator", R.drawable.ic_calculator),
+    EMOJI("emoji", "Emoji", R.drawable.ic_emoji),
+    REPEAT("repeat", "Repeat last line", R.drawable.ic_redo),
+    SETTINGS("settings", "Settings", R.drawable.ic_settings);
+
+    companion object {
+        /** Features usable right now (Translate only when it is switched on in Settings). Order = swipe order. */
+        fun available(c: Context): List<StripFeature> =
+            values().filter {
+                (it != TRANSLATE || Prefs.bool(c, "translate", false)) &&
+                (it != REPEAT || Prefs.bool(c, "repeat_last", false)) &&
+                (it != CALC || Prefs.bool(c, "calc", false)) &&
+                (it != EMOJI || (Prefs.bool(c, "emoji", true) && Prefs.str(c, "emoji_pos", "capsule") == "capsule"))
+            }
+
+        fun current(c: Context): StripFeature {
+            val l = available(c)
+            return l.firstOrNull { it.id == Prefs.str(c, "strip_feature", "") } ?: l.first()
+        }
+    }
+}
