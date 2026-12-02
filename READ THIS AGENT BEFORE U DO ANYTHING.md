@@ -36,4 +36,4 @@ anything you assume. `CLAUDE.md` only points to it.
 
 The `.wav` files in `app/src/main/assets/wrapped/` are generated. Change `tools/gen_wrapped_sounds.py` (needs numpy) and
 re-run it; never edit a wav by hand. Add new sounds at the **end** of the script so the existing ones stay identical.
-Loudness per sound lives in `WrappedSound.kt`. The drifting background rings stay silent on purpose.
+Loudness per sound lives in `WrappedSound.kt`. The ambient pad (`ambient.wav`) must stay a seamless loop: do not trim, fade or reverb it in the script.

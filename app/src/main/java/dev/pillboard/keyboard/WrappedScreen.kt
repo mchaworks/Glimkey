@@ -161,6 +161,7 @@ internal class WrappedScreen(
 
     /** Closing: a quick breath, played fast so it ends before the layer has faded out. */
     private fun leave() {
+        WrappedSound.ambient(act, 0f, 200L)      // the pad goes with the layer
         if (anim) WrappedSound.play(act, WrappedSound.Cue.SWISH, 1.8f, 0.8f)
         onClose()
     }
@@ -596,6 +597,8 @@ internal class WrappedScreen(
             else WrappedSound.play(act, WrappedSound.Cue.SLIDE, WrappedSound.slideRate(i))
             seg.set(i, 0f)
             val last = i == slides.size - 1
+            // the pad rises under the first slide and sinks away on the last, so the closing arpeggio settles into silence
+            if (slides.size > 1) { if (last) WrappedSound.ambient(act, 0f, 3600L) else WrappedSound.ambient(act, 1f, if (old == null) 1800L else 900L) }
             if (last) {
                 seg.set(i, 1f); endRow.visibility = View.VISIBLE; endRow.animate().alpha(1f).setStartDelay(500).setDuration(300).start()
                 if (anim) host.postDelayed({ if (idx == i) WrappedSound.play(act, WrappedSound.Cue.RISE, 1.25f) }, 560L)
@@ -759,14 +762,14 @@ internal class WrappedScreen(
             val kids = mutableListOf<View>(kicker("YOUR SPEED"), fr, tv(tag, 26f, 1f, true, 20.dp))
             if (pk.w.best > 0) kids += tv("best burst: ${pk.w.best} WPM", 15f, 0.7f, false, 6.dp)
             val dl = Wrapped.delta(wpm, pk.p.wpm); if (dl.isNotEmpty()) kids += chip(dl)
-            return page(*kids.toTypedArray()) { gauge.go(anim); if (wpm > 0) countUp(num, wpm, 350L) { it.toString() } }
+            return page(*kids.toTypedArray()) { gauge.go(anim, voice = 0); if (wpm > 0) countUp(num, wpm, 350L) { it.toString() } }
         }
 
         private fun sDays(): Built {
             val day = Wrapped.busiestDay(pk.w)
             val hi = pk.w.days.indices.maxByOrNull { pk.w.days[it] } ?: 0
             val bars = Bars(act, pk.w.days.toList(), "MTWTFSS".map { it.toString() }, hi, ui.onSurface).apply { layoutParams = LinearLayout.LayoutParams(-1, 190.dp).apply { topMargin = 26.dp } }
-            return page(kicker("YOUR RHYTHM"), tv(day ?: "No pattern yet", 44f, 1f, true, 8.dp), tv(if (day != null) "was your busiest day" else "type a few more days", 18f, 0.85f, false, 6.dp), bars) { bars.go(anim) }
+            return page(kicker("YOUR RHYTHM"), tv(day ?: "No pattern yet", 44f, 1f, true, 8.dp), tv(if (day != null) "was your busiest day" else "type a few more days", 18f, 0.85f, false, 6.dp), bars) { bars.go(anim, voice = 1) }
         }
 
         private fun sHours(): Built {
@@ -774,14 +777,14 @@ internal class WrappedScreen(
             val dial = Dial(act, pk.w.hours.toList(), h, Wrapped.busiestHour(pk.w) ?: "–", ui.onSurface).apply {
                 layoutParams = LinearLayout.LayoutParams(290.dp, 290.dp).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = 12.dp }
             }
-            return page(kicker("YOUR HOUR"), dial, tv(Wrapped.hourTag(h), 30f, 1f, true, 18.dp), tv("when your keys were busiest", 15f, 0.7f, false, 6.dp)) { dial.go(anim) }
+            return page(kicker("YOUR HOUR"), dial, tv(Wrapped.hourTag(h), 30f, 1f, true, 18.dp), tv("when your keys were busiest", 15f, 0.7f, false, 6.dp)) { dial.go(anim, voice = 2) }
         }
 
         private fun sLetters(): Built {
             val top = pk.w.letters.withIndex().filter { it.value > 0 }.sortedByDescending { it.value }.take(5)
             val big = tv(('a' + top[0].index).uppercaseChar().toString(), 150f, 1f, true, 0)
             val bars = Bars(act, top.map { it.value }, top.map { ('a' + it.index).uppercaseChar().toString() }, 0, ui.onSurface).apply { layoutParams = LinearLayout.LayoutParams(-1, 150.dp).apply { topMargin = 20.dp } }
-            return page(kicker("YOUR LETTERS"), big, tv("your favourite, ${Wrapped.n(top[0].value)} times", 18f, 0.85f, false, 4.dp), bars) { bars.go(anim) }
+            return page(kicker("YOUR LETTERS"), big, tv("your favourite, ${Wrapped.n(top[0].value)} times", 18f, 0.85f, false, 4.dp), bars) { bars.go(anim, voice = 3) }
         }
 
         private fun sClean(): Built {
@@ -795,7 +798,7 @@ internal class WrappedScreen(
             val st = TypingStats.streak(act)
             val kids = mutableListOf<View>(kicker("KEEPING IT CLEAN"), fr, tv("of your keys stayed", 20f, 0.9f, true, 20.dp), tv("${Wrapped.n(pk.w.dels)} backspaces", 15f, 0.7f, false, 6.dp))
             if (st >= 2) kids += chip("$st-day streak")
-            return page(*kids.toTypedArray()) { ring.go(anim); countUp(num, acc, 350L) { "$it%" } }
+            return page(*kids.toTypedArray()) { ring.go(anim, voice = 4); countUp(num, acc, 350L) { "$it%" } }
         }
 
         private fun sAch(all: List<Wrapped.AchState>): Built {
@@ -872,7 +875,8 @@ private abstract class Prog(ctx: android.content.Context) : View(ctx) {
     protected var k = 0f
     private var a: ValueAnimator? = null
     protected val d = resources.displayMetrics.density
-    private val fillSound = Runnable { WrappedSound.play(context, WrappedSound.Cue.FILL) }
+    private var voice = 0
+    private val fillSound = Runnable { WrappedSound.play(context, WrappedSound.fillCue(voice)) }
     private val ease = PathInterpolator(0.2f, 0f, 0f, 1f)
     private val pops = ArrayList<Runnable>()
 
@@ -883,7 +887,9 @@ private abstract class Prog(ctx: android.content.Context) : View(ctx) {
 
     private fun clearSounds() { removeCallbacks(fillSound); pops.forEach { removeCallbacks(it) }; pops.clear() }
 
-    fun go(on: Boolean, delay: Long = 380L, ms: Long = 1400L) {
+    /** [voice]: which fill glide this picture uses; every chart slide has its own. */
+    fun go(on: Boolean, delay: Long = 380L, ms: Long = 1400L, voice: Int = 0) {
+        this.voice = voice
         a?.cancel(); clearSounds()
         if (!on) { k = 1f; invalidate(); return }
         k = 0f; invalidate()

@@ -178,3 +178,43 @@ save("hold", reverb(lowpass(p, 1800), wet=0.1, tail=0.25, tau=0.12))
 # bar: one bar of a chart rising. The app plays it once per bar, a step higher each time.
 p = tone(D5, 0.3, 0.003, 0.06, ((1, 1.0), (2, 0.1)), taus=(0.07, 0.03))
 save("bar", reverb(p, wet=0.1, tail=0.25, tau=0.12))
+
+# ---- fill, one voice per story slide: the same glide (same ease-out, same length), but each slide starts on a higher note of the scale ----
+def fill_voice(name, lo, hi):
+    t = t_of(1.7)
+    sgrid = np.linspace(0, 1, 2000)
+    bx = 3 * (1 - sgrid) ** 2 * sgrid * 0.2 + sgrid ** 3
+    by = 3 * (1 - sgrid) * sgrid ** 2 + sgrid ** 3
+    k = np.interp(np.clip(t / 1.4, 0, 1), bx, by)
+    ph1 = 2 * np.pi * np.cumsum(lo * 2 ** k) / SR; ph2 = 2 * np.pi * np.cumsum(hi * 2 ** k) / SR
+    sig = np.sin(ph1) + 0.45 * np.sin(ph2) + 0.1 * np.sin(2 * ph1)
+    sig *= smooth(np.clip(t / 0.09, 0, 1)) * smooth(np.clip((1.7 - t) / 0.45, 0, 1))
+    save(name, reverb(sig, wet=0.25, tail=0.7))
+
+# speed keeps the original "fill" (D4 + A4); days, hours, letters and clean climb the scale from there
+fill_voice("fill1", 329.63, 493.88)     # E4 + B4
+fill_voice("fill2", 369.99, 493.88)     # F#4 + B4
+fill_voice("fill3", 440.00, 659.25)     # A4 + E5
+fill_voice("fill4", 493.88, 739.99)     # B4 + F#5
+
+# ---- ambient: a quiet pad that sits under the whole story and loops without a seam ----
+# Every frequency is a multiple of 1/LOOP Hz and every swell fits a whole number of times in LOOP seconds, so the end
+# meets the start exactly. Nothing here is trimmed, faded or reverbed (that would break the loop). Level is set in WrappedSound.kt.
+SR2 = 16000; LOOP = 8.0
+n2 = int(SR2 * LOOP); t2 = np.arange(n2) / SR2
+snap = lambda f: round(f * LOOP) / LOOP
+pad = np.zeros(n2)
+# (frequency, gain, swells per loop, swell phase): an open D fifth with the 9th and the 3rd breathing in and out of it
+for f, g, m, ph in ((146.83, 0.50, 1, 0.0), (220.00, 0.40, 2, 1.3), (293.66, 0.30, 1, 2.6), (329.63, 0.12, 3, 0.7),
+                    (369.99, 0.10, 2, 4.1), (440.00, 0.18, 1, 5.2)):
+    swell = 0.65 + 0.35 * np.sin(2 * np.pi * m * t2 / LOOP + ph)
+    for det in (-0.25, 0.0, 0.25):                     # tiny detune: the slow beating makes it feel alive
+        pad += g / 3 * swell * np.sin(2 * np.pi * snap(f + det) * t2 + ph)
+# a faint breath of air; FFT filtering is circular, so it loops too
+air = np.fft.irfft(np.fft.rfft(rng.standard_normal(n2)) * (np.fft.rfftfreq(n2, 1 / SR2) > 180) / (1 + (np.fft.rfftfreq(n2, 1 / SR2) / 900) ** 4), n2)
+pad += 0.5 * air / np.abs(air).max() * (0.5 + 0.5 * np.sin(2 * np.pi * t2 / LOOP + 3.0))
+pad = pad / np.abs(pad).max() * 0.8
+pcm = (np.clip(pad, -1, 1) * 32767).astype("<i2")
+with wave.open(os.path.join(OUT, "ambient.wav"), "wb") as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR2); w.writeframes(pcm.tobytes())
+print(f"ambient  {LOOP:5.2f}s (loops)")
