@@ -1,0 +1,44 @@
+# Glimkey dictionary: Italiano.
+# Stesso formato di en.txt: parole più frequenti per prime, "parola:numero" facoltativo, "@bi" = tabella della parola successiva ("^" = inizio frase).
+
+di e il la che a in è un per non una con si le i da come ma più del dei al della lo sono ha mi ti ci vi se ho hai abbiamo hanno anche questo questa quello quella tutto tutti molto poco poi già ancora sempre mai solo quando dove perché cosa chi cui quale quali io tu lui lei noi voi loro me te lui mio mia miei mie tuo tua suo sua nostro nostra vostro vostra
+ciao salve buongiorno buonasera buonanotte grazie prego scusa scusi per favore arrivederci a presto ok va bene certo sì no forse magari boh dai ahah ahaha lol bello bella bellissimo perfetto top cmq xké xke ke nn qlc tvb tvtb
+sono sei è siamo siete ero eri era eravamo erano stato stata essere ho hai ha abbiamo avete hanno avevo aveva avere ho avuto faccio fai fa facciamo fanno fare fatto vado vai va andiamo vanno andare posso puoi può possiamo possono potere voglio vuoi vuole vogliamo vogliono volere devo devi deve dobbiamo devono dovere so sai sa sappiamo sanno sapere vedo vedi vede vediamo vedono vedere dico dici dice diciamo dicono dire do dai dà diamo danno dare vengo vieni viene veniamo vengono venire penso pensi pensa credo credi crede parlo parli parla parliamo parlano parlare chiamo chiami chiama chiamare ho bisogno amo ami ama amare adoro mi piace ti piace piacere resto resti resta restare esco esci esce uscire mangio mangi mangia mangiare bere bevo dormo dormire lavoro lavori lavora lavorare gioco giocare leggo leggere scrivo scrivere ascolto ascoltare aspetto aspetti aspetta aspettare conosco conoscere passo passa passare arrivo arrivi arriva arrivare torno torni torna tornare lascio lasciare trovo trovare cerco cerchi cerca cercare comincio iniziare finisco finire aiuto aiuta aiutare capisco capisci capire ricordo ricordare dimentico dimenticare mando mandare invio inviare aprire chiudere cambiare pagare comprare prendere prendo prendi prende mettere metto
+casa giorno giorni volta volte tempo anno anni vita cosa cose persona persone gente uomo donna bambino bambina ragazzo ragazza amico amica amici famiglia madre padre mamma papà fratello sorella figlio figlia fidanzato fidanzata marito moglie lavoro mondo paese città strada acqua cibo soldi notte mattina sera pomeriggio oggi ieri domani adesso ora dopo prima settimana mese fine posto parte momento problema domanda risposta mano occhi testa cuore amore nome numero parola storia scuola classe università ufficio capo azienda telefono cellulare macchina auto autobus treno aereo viaggio festa compleanno film musica canzone foto video libro letto camera porta finestra tavolo
+buono buona cattivo male meglio peggio grande piccolo nuovo vecchio giovane alto basso lungo corto tanto tanta poca pochi niente nulla qualcosa qualcuno nessuno ogni altro altra stesso così qui qua lì là vicino lontano dentro fuori
+felice triste stanco stanca arrabbiato occupato occupata pronto pronta sicuro sicura vero vera falso possibile importante difficile facile veloce lento
+lunedì martedì mercoledì giovedì venerdì sabato domenica gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre
+uno due tre quattro cinque sei sette otto nove dieci cento mille primo secondo terzo ultimo prossimo
+auguri complimenti benvenuto buon appetito buon compleanno buona giornata buona serata buon viaggio in bocca al lupo salute come stai come va perché quanto quando dove quale allora quindi però invece anche ancora oppure mentre finché dunque infatti ecco insomma comunque
+
+@bi
+^: io tu lui lei noi ciao grazie sì no ma e che come perché dove quando buongiorno buonasera
+io: sono ho vado voglio posso penso credo non ti ti
+tu: sei hai vuoi puoi sai vieni
+lui: è ha va dice
+lei: è ha va dice
+noi: siamo abbiamo andiamo possiamo
+non: lo so è ho posso voglio sono ancora
+è: un una molto il la tutto
+sono: qui a già in stanco
+di: più casa nulla niente
+che: cosa è bello bella ore
+cosa: fai vuoi c'è
+come: stai va ti mai
+per: favore me te noi sempre
+in: casa ufficio ritardo bocca
+un: po' attimo giorno bacio abbraccio
+una: volta cosa persona
+il: giorno mondo problema tempo
+la: casa vita cosa gente
+ti: voglio amo vedo chiamo penso
+mi: piace dispiace manchi chiamo
+grazie: mille a per di
+mille: grazie
+buon: giorno appetito lavoro viaggio
+buona: giornata serata notte fortuna
+molto: bene bello bella
+va: bene bene tutto
+tutto: bene ok a posto
+a: presto domani dopo casa
+ci: vediamo sentiamo sono

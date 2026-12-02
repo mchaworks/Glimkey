@@ -1,0 +1,84 @@
+<resources>
+    <style name="Theme.Pillboard" parent="Theme.Material3.DynamicColors.DayNight">
+        <item name="android:fontFamily">@font/google_sans_rounded</item>
+    </style>
+    <style name="Theme.Pillboard.App" parent="Theme.Material3.DynamicColors.DayNight.NoActionBar">
+        <item name="android:fontFamily">@font/google_sans_rounded</item>
+    </style>
+    <!-- Used when Material You (Wallpaper) colors are off, which is the default: a neutral monochrome palette, light and dark via values-night -->
+    <style name="Theme.Pillboard.Static" parent="Theme.Material3.DayNight">
+        <item name="android:fontFamily">@font/google_sans_rounded</item>
+        <item name="colorPrimary">@color/mono_primary</item>
+        <item name="colorOnPrimary">@color/mono_onPrimary</item>
+        <item name="colorPrimaryContainer">@color/mono_primaryContainer</item>
+        <item name="colorOnPrimaryContainer">@color/mono_onPrimaryContainer</item>
+        <item name="colorSecondary">@color/mono_secondary</item>
+        <item name="colorOnSecondary">@color/mono_onSecondary</item>
+        <item name="colorSecondaryContainer">@color/mono_secondaryContainer</item>
+        <item name="colorOnSecondaryContainer">@color/mono_onSecondaryContainer</item>
+        <item name="colorTertiary">@color/mono_tertiary</item>
+        <item name="colorOnTertiary">@color/mono_onTertiary</item>
+        <item name="colorTertiaryContainer">@color/mono_tertiaryContainer</item>
+        <item name="colorOnTertiaryContainer">@color/mono_onTertiaryContainer</item>
+        <item name="colorSurface">@color/mono_surface</item>
+        <item name="colorOnSurface">@color/mono_onSurface</item>
+        <item name="colorSurfaceVariant">@color/mono_surfaceVariant</item>
+        <item name="colorOnSurfaceVariant">@color/mono_onSurfaceVariant</item>
+        <item name="colorOutline">@color/mono_outline</item>
+        <item name="colorOutlineVariant">@color/mono_outlineVariant</item>
+        <item name="colorSurfaceContainerLowest">@color/mono_cLowest</item>
+        <item name="colorSurfaceContainerLow">@color/mono_cLow</item>
+        <item name="colorSurfaceContainer">@color/mono_c</item>
+        <item name="colorSurfaceContainerHigh">@color/mono_cHigh</item>
+        <item name="colorSurfaceContainerHighest">@color/mono_cHighest</item>
+        <item name="android:colorBackground">@color/mono_surface</item>
+        <item name="colorOnBackground">@color/mono_onSurface</item>
+    </style>
+    <style name="Theme.Pillboard.App.Static" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:fontFamily">@font/google_sans_rounded</item>
+        <item name="colorPrimary">@color/mono_primary</item>
+        <item name="colorOnPrimary">@color/mono_onPrimary</item>
+        <item name="colorPrimaryContainer">@color/mono_primaryContainer</item>
+        <item name="colorOnPrimaryContainer">@color/mono_onPrimaryContainer</item>
+        <item name="colorSecondary">@color/mono_secondary</item>
+        <item name="colorOnSecondary">@color/mono_onSecondary</item>
+        <item name="colorSecondaryContainer">@color/mono_secondaryContainer</item>
+        <item name="colorOnSecondaryContainer">@color/mono_onSecondaryContainer</item>
+        <item name="colorTertiary">@color/mono_tertiary</item>
+        <item name="colorOnTertiary">@color/mono_onTertiary</item>
+        <item name="colorTertiaryContainer">@color/mono_tertiaryContainer</item>
+        <item name="colorOnTertiaryContainer">@color/mono_onTertiaryContainer</item>
+        <item name="colorSurface">@color/mono_surface</item>
+        <item name="colorOnSurface">@color/mono_onSurface</item>
+        <item name="colorSurfaceVariant">@color/mono_surfaceVariant</item>
+        <item name="colorOnSurfaceVariant">@color/mono_onSurfaceVariant</item>
+        <item name="colorOutline">@color/mono_outline</item>
+        <item name="colorOutlineVariant">@color/mono_outlineVariant</item>
+        <item name="colorSurfaceContainerLowest">@color/mono_cLowest</item>
+        <item name="colorSurfaceContainerLow">@color/mono_cLow</item>
+        <item name="colorSurfaceContainer">@color/mono_c</item>
+        <item name="colorSurfaceContainerHigh">@color/mono_cHigh</item>
+        <item name="colorSurfaceContainerHighest">@color/mono_cHighest</item>
+        <item name="android:colorBackground">@color/mono_surface</item>
+        <item name="colorOnBackground">@color/mono_onSurface</item>
+    </style>
+    <!-- Opening: the system grows the icon into this splash (page colour + big logo) until the home is ready; Opening.kt then flies the logo into the header capsule. -->
+    <style name="Theme.Pillboard.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/pb_splash_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="postSplashScreenTheme">@style/Theme.Pillboard.App.Static</item>
+    </style>
+    <!-- Theme font overlays, applied on top of the keyboard theme (see KbTheme.fontOverlay) -->
+    <style name="Overlay_Font_Serif"><item name="android:fontFamily">serif</item></style>
+    <style name="Overlay_Font_Pixel"><item name="android:fontFamily">sans-serif-black</item></style>
+    <style name="Overlay_Font_Mono"><item name="android:fontFamily">monospace</item></style>
+    <style name="Overlay_Font_Medium"><item name="android:fontFamily">sans-serif-medium</item></style>
+    <style name="Overlay_Font_Condensed"><item name="android:fontFamily">sans-serif-condensed</item></style>
+    <!-- Popup windows (key preview) must never get the OEM's own enter/exit/move animation -->
+    <style name="Pillboard.NoWindowAnim" parent="@android:style/Animation">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@null</item>
+        <item name="android:windowShowAnimation">@null</item>
+        <item name="android:windowHideAnimation">@null</item>
+    </style>
+</resources>
