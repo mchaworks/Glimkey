@@ -4,6 +4,9 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.app.Activity
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -11,6 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ScrollView
@@ -19,13 +23,16 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 
 /**
  * The card at the top of Home. Tap it and it turns over to your Glimkey card (@name); tap again and it turns back.
  * Pull it down and let go to open Typing Wrapped (the scratch card, then your week).
- * [hero] is the status row (icon, greeting, Active); the card supplies the surface around it.
+ * [hero] is the status row (icon, greeting, Active); the card supplies the surface around it:
+ * a quiet orbit motif in the corner, the status row on top, and a footer (hairline, caption, grab handle) that
+ * tells you the card can be pulled.
  */
 internal class HomeCard(
     private val act: Activity,
@@ -45,6 +52,7 @@ internal class HomeCard(
     private val back = GlimkeyCardView(act, name, ui.primary, ui.tertiary, ui.surface, ui.hairline, ui.onSurface, ui.onSurfaceVar, ui.night, bold, Metrics.BOX_RADIUS.toFloat())
     private val grab = View(act)
     private val cap = TextView(act)
+    private val capIdle = ColorUtils.setAlphaComponent(ui.onSurfaceVar, 0xCC)
 
     private var shown = 0                 // 0 = status face, 1 = Glimkey card
     private var busy = false              // mid-flip
@@ -57,14 +65,21 @@ internal class HomeCard(
     private val armAt = 54.dp.toFloat()
 
     init {
-        minimumHeight = 168.dp
+        minimumHeight = 172.dp
         isClickable = true
         contentDescription = "Glimkey card. Tap to turn it over, pull down for Typing Wrapped"
         faces.cameraDistance = 9000f * resources.displayMetrics.density
 
-        front.background = GradientDrawable().apply { setColor(ui.surface); cornerRadius = ui.boxRadius }
+        // front face: same surface and hairline as the Glimkey card on the back, so the flip keeps its outline
+        front.background = GradientDrawable().apply { setColor(ui.surface); cornerRadius = ui.boxRadius; setStroke(1.dp, ui.hairline) }
         front.clipToOutline = true
-        front.addView(hero, LayoutParams(-1, -2, Gravity.CENTER_VERTICAL).apply { setMargins(16.dp, 0, 16.dp, 0) })
+        // 1. the orbit motif, behind everything
+        front.addView(OrbitArt(act, ui.primary, ui.tertiary), LayoutParams(-1, -1))
+        // 2. the status row, pinned to the top
+        front.addView(hero, LayoutParams(-1, -2, Gravity.TOP).apply { setMargins(18.dp, 18.dp, 18.dp, 0) })
+        // 3. footer hairline, above the caption
+        front.addView(View(act).apply { setBackgroundColor(ui.hairline) },
+            LayoutParams(-1, 1.dp, Gravity.BOTTOM).apply { setMargins(18.dp, 0, 18.dp, 46.dp) })
         faces.addView(front, LayoutParams(-1, -1))
 
         back.elevation = 0f
@@ -73,10 +88,10 @@ internal class HomeCard(
         addView(faces, LayoutParams(-1, -1))
 
         cap.apply {
-            text = IDLE; textSize = 12f; setTextColor(ColorUtils.setAlphaComponent(ui.onSurfaceVar, 0xCC)); typeface = medium
+            text = IDLE; textSize = 13f; setTextColor(capIdle); typeface = medium
             gravity = Gravity.CENTER
         }
-        addView(cap, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = 20.dp })
+        addView(cap, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = 21.dp })
         grab.background = GradientDrawable().apply { cornerRadius = 4.dp.toFloat(); setColor(ColorUtils.setAlphaComponent(ui.onSurfaceVar, 0x66)) }
         addView(grab, LayoutParams(36.dp, 4.dp, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = 9.dp })
     }
@@ -111,11 +126,14 @@ internal class HomeCard(
             from.visibility = View.GONE; to.visibility = View.VISIBLE
             faces.scaleX = 1f; faces.scaleY = 1f
             shown = if (toBack) 1 else 0
-            cap.animate().alpha(if (shown == 0) 1f else 0f).setDuration(180).start()
+            val a = if (shown == 0) 1f else 0f
+            cap.animate().alpha(a).setDuration(180).start()
+            grab.animate().alpha(a).setDuration(180).start()
             busy = false
         }
         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         cap.animate().alpha(0f).setDuration(120).start()
+        grab.animate().alpha(0f).setDuration(120).start()
         if (!anim) { done(); return }
         to.rotationY = 180f
         ValueAnimator.ofFloat(0f, 180f).apply {
@@ -160,6 +178,7 @@ internal class HomeCard(
             armed = a
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             cap.text = if (a) ARMED else IDLE
+            cap.setTextColor(if (a) ui.primary else capIdle)
         }
     }
 
@@ -167,6 +186,7 @@ internal class HomeCard(
         pulling = false
         armed = false
         cap.text = IDLE
+        cap.setTextColor(capIdle)
         grab.animate().scaleX(1f).setDuration(200).start()
         val end = Runnable { lift(false) }
         if (!anim) { translationY = 0f; end.run() }
@@ -204,5 +224,40 @@ internal class HomeCard(
     private companion object {
         const val IDLE = "Pull down for your Wrapped"
         const val ARMED = "Release to open Wrapped"
+    }
+}
+
+/**
+ * The motif behind the status row: three hairline rings around the top-right corner, with two small planets on slow
+ * orbits. Same language as the orbit on the setup screen, but quieter: it must never compete with the greeting.
+ */
+private class OrbitArt(ctx: Context, private val c1: Int, private val c2: Int) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var phase = 0.08f
+    private val clock = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 30000; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
+        addUpdateListener { phase = it.animatedValue as Float; invalidate() }
+    }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); if (animationsOn(context)) clock.start() }
+    override fun onDetachedFromWindow() { clock.cancel(); super.onDetachedFromWindow() }
+
+    override fun onDraw(c: Canvas) {
+        val d = resources.displayMetrics.density
+        val tau = (2.0 * PI).toFloat()
+        val cx = width - 12f * d; val cy = 6f * d
+        val radii = floatArrayOf(46f * d, 78f * d, 112f * d)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 1f * d
+        for ((i, r) in radii.withIndex()) {
+            p.color = ColorUtils.setAlphaComponent(c1, intArrayOf(0x30, 0x22, 0x14)[i])
+            c.drawCircle(cx, cy, r, p)
+        }
+        p.style = Paint.Style.FILL
+        val a1 = tau * phase + 2.2f
+        p.color = ColorUtils.setAlphaComponent(c1, 0xB0)
+        c.drawCircle(cx + cos(a1) * radii[1], cy + sin(a1) * radii[1], 4f * d, p)
+        val a2 = -tau * phase * 0.7f + 0.9f
+        p.color = ColorUtils.setAlphaComponent(c2, 0x90)
+        c.drawCircle(cx + cos(a2) * radii[2], cy + sin(a2) * radii[2], 3f * d, p)
     }
 }
