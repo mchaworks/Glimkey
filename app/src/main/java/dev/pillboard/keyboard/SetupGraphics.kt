@@ -140,6 +140,7 @@ internal class GlimkeyCardView(
     private val surface: Int, private val edge: Int,
     private val ink: Int, private val inkSoft: Int,
     private val night: Boolean, private val face: Typeface?,
+    private val radiusDp: Float = 22f,
 ) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val box = RectF()
@@ -154,7 +155,7 @@ internal class GlimkeyCardView(
         contentDescription = "Glimkey card for @$name"
         elevation = 6f * resources.displayMetrics.density
         outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, 22f * v.resources.displayMetrics.density) }
+            override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, radiusDp * v.resources.displayMetrics.density) }
         }
         clipToOutline = true
     }
@@ -190,7 +191,7 @@ internal class GlimkeyCardView(
         val d = resources.displayMetrics.density
         val w = width.toFloat(); val h = height.toFloat()
         val pad = 20f * d
-        val rad = 22f * d
+        val rad = radiusDp * d
         // body
         box.set(0f, 0f, w, h)
         p.style = Paint.Style.FILL; p.shader = null; p.color = surface

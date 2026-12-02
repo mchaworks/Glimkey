@@ -6,6 +6,7 @@ import android.animation.ArgbEvaluator
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -20,6 +21,7 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -30,7 +32,10 @@ import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.widget.TextViewCompat
+import java.io.File
 import androidx.core.graphics.ColorUtils
 import java.util.Locale
 import java.util.Random
@@ -51,8 +56,7 @@ internal class WrappedScreen(
     private val act: Activity,
     private val ui: SettingsUi,
     private val onStoryStart: () -> Unit,
-    /** Hidden test mode (long-press the Typing Wrapped row): skips the one-week wait and falls back to demo numbers when there is too little typing. */
-    private val debug: Boolean = false,
+    debug: Boolean = false,
     private val onClose: () -> Unit,
 ) : FrameLayout(act) {
 
@@ -62,12 +66,15 @@ internal class WrappedScreen(
     private val bouncy = SpringInterpolator(0.55f, 24f)
     private val anim = animationsOn(act)
     private val name = Profile.name(act).ifEmpty { "you" }
-    private val ready = debug || Wrapped.ready(act)
+    /** Hidden test mode: hold the Glimkey logo on the card. Skips the one-week wait and uses demo numbers when there is too little typing. */
+    private var debug = debug
     private val real = Wrapped.pick(act)
     private val realOk = TypingStats.enabled(act) && real.w.keys >= 50
-    private val pk = if (debug && !realOk) demoPick() else real
+    private val demo by lazy { demoPick(real.w.start) }
+    private val ready get() = debug || Wrapped.ready(act)
+    private val pk get() = if (debug && !realOk) demo else real
     private val rangeText = Wrapped.range(pk.w)
-    private val hasData = debug || realOk
+    private val hasData get() = debug || realOk
     private val live = ArrayList<Animator>()
 
     private val backdrop = SetupBackdrop(act, ui.primary, ui.tertiary, ui.secondaryContainer, ui.pageBg, ui.night)
@@ -80,6 +87,7 @@ internal class WrappedScreen(
     private val okBtn = ui.button("Okay", true) { onClose() }
     private val closeBtn = TextView(act)
     private var story: Story? = null
+    private var autoHold = false
     private var flipped = false
     private var inTop = 0
     private var inBottom = 0
@@ -106,6 +114,19 @@ internal class WrappedScreen(
         cardBox.addView(voucher, LayoutParams(-1, -1))
         cardBox.alpha = 0f
         cardBox.setOnClickListener { flip() }
+        // hold the Glimkey logo (top left of the card) to switch the debug mode on or off
+        var tx = 0f; var ty = 0f
+        front.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { tx = e.x; ty = e.y; autoHold = true }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> autoHold = false
+            }
+            false
+        }
+        front.setOnClickListener { flip() }
+        front.setOnLongClickListener {
+            if (flipped || tx > 150.dp || ty > 64.dp) false else { toggleDebug(); true }
+        }
         cardLayer.addView(cardBox, LayoutParams(cw, ch, Gravity.CENTER))
 
         hint.apply { text = "Your Glimkey card"; textSize = 15f; setTextColor(ui.onSurfaceVar); typeface = medium; gravity = Gravity.CENTER; alpha = 0f; setPadding(32.dp, 0, 32.dp, 0); setLineSpacing(0f, 1.15f) }
@@ -150,7 +171,20 @@ internal class WrappedScreen(
         if (anim) { cardBox.rotation = -5f; cardBox.scaleX = 0.92f; cardBox.scaleY = 0.92f; cardBox.animate().rotation(0f).scaleX(1f).scaleY(1f).setStartDelay(150).setDuration(soft.settleMs).setInterpolator(soft).start() }
         rise(cardBox, 150, 110.dp.toFloat())
         front.play()
-        postDelayed({ flip() }, if (anim) 1900L else 400L)
+        postDelayed({ autoFlip() }, if (anim) 1900L else 400L)
+    }
+
+    /** The card turns over by itself, unless a finger is still on it (holding the logo). */
+    private fun autoFlip() {
+        if (flipped) return
+        if (autoHold) postDelayed({ autoFlip() }, 300L) else flip()
+    }
+
+    private fun toggleDebug() {
+        debug = !debug
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        titleTv.text = if (debug) "Typing Wrapped · DEBUG" else "Typing Wrapped"
+        swapHint(if (debug) "Debug on. The week check is skipped" else "Your Glimkey card")
     }
 
     private fun swapHint(t: String) {
@@ -480,9 +514,7 @@ internal class WrappedScreen(
             addView(touch, LayoutParams(-1, -1))
             addView(seg, LayoutParams(-1, 3.dp, Gravity.TOP).apply { setMargins(16.dp, 12.dp, 16.dp, 0) })
             endRow.orientation = LinearLayout.HORIZONTAL; endRow.alpha = 0f; endRow.visibility = View.INVISIBLE
-            if (hasData) endRow.addView(pill("Share", true) {
-                act.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Wrapped.shareText(act)), "Share your week"))
-            }, LinearLayout.LayoutParams(0, 52.dp, 1f).apply { marginEnd = 10.dp })
+            if (hasData) endRow.addView(pill("Share", true) { shareCard() }, LinearLayout.LayoutParams(0, 52.dp, 1f).apply { marginEnd = 10.dp })
             endRow.addView(pill("Done", false) { onClose() }, LinearLayout.LayoutParams(0, 52.dp, 1f))
             addView(endRow, LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(20.dp, 0, 20.dp, 16.dp) })
         }
@@ -540,6 +572,47 @@ internal class WrappedScreen(
             }
         }
 
+        // ---------- share as a picture (story size, 1080 x 1920) ----------
+        private fun renderShare(): File {
+            val w = 1080; val h = 1920
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            c.drawColor(ui.pageBg)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = ColorUtils.setAlphaComponent(ui.onSurface, 0x1C)
+            c.drawCircle(w * 0.12f, h * 0.10f, w * 0.60f, p)
+            c.drawCircle(w * 0.98f, h * 0.48f, w * 0.48f, p)
+            c.drawCircle(w * 0.40f, h * 0.95f, w * 0.55f, p)
+            // the card is laid out at about phone size and drawn bigger, so its text stays sharp
+            val k = 1.3f; val side = 88
+            val card = summaryCard()
+            card.measure(View.MeasureSpec.makeMeasureSpec(((w - 2 * side) / k).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+            val top = (h - card.measuredHeight * k) / 2f - 60f
+            c.save(); c.translate(side.toFloat(), top); c.scale(k, k); card.draw(c); c.restore()
+            p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER
+            p.typeface = bold; p.textSize = 54f; p.letterSpacing = 0.02f; p.color = ui.onSurface
+            c.drawText("Glimkey", w / 2f, h - 200f, p)
+            p.typeface = medium; p.textSize = 30f; p.letterSpacing = 0f; p.color = ui.onSurfaceVar
+            c.drawText("github.com/mchaworks/Glimkey", w / 2f, h - 150f, p)
+            val dir = File(act.cacheDir, "wrapped").apply { mkdirs() }
+            val f = File(dir, "glimkey-wrapped.png")
+            f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bmp.recycle()
+            return f
+        }
+
+        private fun shareCard() {
+            val file = try { renderShare() } catch (e: Throwable) { null }
+            val send = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, Wrapped.shareText(act))
+            if (file != null) {
+                val uri = FileProvider.getUriForFile(act, "${act.packageName}.update", file)
+                send.setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).clipData = ClipData.newRawUri("", uri)
+            } else send.setType("text/plain")
+            act.startActivity(Intent.createChooser(send, "Share your week"))
+        }
+
         // ---------- small builders ----------
         private fun tv(t: String, sp: Float, a: Float = 1f, b: Boolean = false, top: Int = 0): TextView = TextView(act).apply {
             text = t; textSize = sp; includeFontPadding = false
@@ -591,7 +664,7 @@ internal class WrappedScreen(
         }
 
         private fun sIntro(): Built {
-            val nm = tv("@$name", if (name.length > 10) 38f else 52f, 1f, true, 10.dp)
+            val nm = tv("@$name", 52f, 1f, true, 10.dp).apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = 10.dp }; fit(24, 52) }
             return page(kicker("TYPING WRAPPED"), nm, tv("Your week on Glimkey", 20f, 0.9f, false, 12.dp), tv("${pk.label} · $rangeText", 14f, 0.6f, false, 6.dp))
         }
 
@@ -681,7 +754,8 @@ internal class WrappedScreen(
             return page(*kids.toTypedArray())
         }
 
-        private fun sSummary(): Built {
+        /** The recap card: shown as the last slide, and drawn into the picture that Share sends. */
+        private fun summaryCard(): LinearLayout {
             val ink = ui.onSurface; val soft2 = ui.onSurfaceVar
             val accent = ui.onSurface
             fun t(text: String, sp: Float, c: Int, b: Boolean, top: Int = 0) = tv(text, sp, 1f, b, top).apply { setTextColor(c) }
@@ -692,17 +766,21 @@ internal class WrappedScreen(
             fun row(a: View, b: View) = LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = 18.dp }; addView(a); addView(b)
             }
-            val card = LinearLayout(act).apply {
+            return LinearLayout(act).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(24.dp, 22.dp, 24.dp, 24.dp)
                 background = GradientDrawable().apply { cornerRadius = 26.dp.toFloat(); setColor(ui.surface); setStroke(1.dp, ui.hairline) }
                 addView(t("GLIMKEY WRAPPED", 11f, soft2, true).apply { letterSpacing = 0.2f })
-                addView(t("@$name", 30f, ink, true, 8.dp))
+                addView(t("@$name", 30f, ink, true).apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8.dp }; fit(16, 30) })
                 addView(t(rangeText, 13f, soft2, false, 2.dp))
                 addView(t(Wrapped.persona(pk.w), 24f, accent, true, 18.dp))
                 addView(row(stat(Wrapped.n(pk.w.keys), "keys"), stat(Wrapped.n(pk.w.words), "words")))
                 addView(row(stat(if (pk.w.wpm > 0) "${pk.w.wpm}" else "–", "WPM"), stat("${Math.round(pk.w.accuracy)}%", "keys kept")))
                 layoutParams = LinearLayout.LayoutParams(-1, -2)
             }
+        }
+
+        private fun sSummary(): Built {
+            val card = summaryCard()
             val b = page(card)
             b.root.setPadding(0, 0, 0, 72.dp)
             return b
@@ -711,9 +789,7 @@ internal class WrappedScreen(
 }
 
 /** Sample week for the debug mode, so every story slide has something to show. */
-private fun demoPick(): Wrapped.Pick {
-    val day = 86_400_000L
-    val start = java.util.Date(System.currentTimeMillis() - 6 * day)
+private fun demoPick(start: java.util.Date): Wrapped.Pick {
     fun week(k: Float) = TypingStats.Week(
         start, (12480 * k).toInt(), (2310 * k).toInt(), (748 * k).toInt(), (3256 * k).toInt(), 68,
         IntArray(26) { i -> if (i < 5) intArrayOf(1420, 1130, 980, 910, 870)[i] else 40 + i * 11 },
@@ -726,6 +802,12 @@ private fun demoPick(): Wrapped.Pick {
 // ================================================================================================================
 // Drawing helpers
 // ================================================================================================================
+
+/** One line, shrinking the text (down to [minSp]) instead of wrapping when the name is long. Needs a fixed width, so give it MATCH_PARENT. */
+private fun TextView.fit(minSp: Int, maxSp: Int) {
+    maxLines = 1
+    TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, minSp, maxSp, 1, TypedValue.COMPLEX_UNIT_SP)
+}
 
 private var storyInk = Color.WHITE
 private fun inkA(a: Int) = ColorUtils.setAlphaComponent(storyInk, a)

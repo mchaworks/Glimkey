@@ -39,7 +39,7 @@ class SettingsActivity : Activity() {
         HOME("Glimkey", ""),
         TYPING("Typing", "Suggestions, auto-correction, cursor, key timing, stats", R.drawable.ic_set_typing),
         TRANSLATE("Translation", "Translate button, service, target language", R.drawable.ic_translate),
-        EXTRAS("Extras", "Snippets, calculator, weekly recap, extra letters", R.drawable.ic_set_extras),
+        EXTRAS("Extras", "Snippets, calculator, extra letters", R.drawable.ic_set_extras),
         APPEARANCE("Appearance", "Theme, colors, glass, key size and shape, effects", R.drawable.ic_set_palette),
         LOOK_THEME("Theme & mode", "Keyboard theme, light / dark", R.drawable.ic_set_theme, parent = APPEARANCE),
         LOOK_BUILDER("Build your own", "Look, colors, shape, save", R.drawable.ic_add, parent = LOOK_THEME),
@@ -177,15 +177,6 @@ class SettingsActivity : Activity() {
             },
             Item(Page.EXTRAS, "Calculator", "calculator math calc strip button panel", group = "Calculator") {
                 ui.toggle("Calculator", "Adds a calculator to the strip button. Hold or swipe the button to switch to it.", "calc", false) { renderBody() }
-            },
-            Item(Page.EXTRAS, "Typing Wrapped", "typing wrapped story stories scratch card barcode verify week spotify recap share", group = "Typing Wrapped") {
-                ui.link("Typing Wrapped", "Scratch your card, then watch your week") { openWrapped() }.also {
-                    // hidden: hold the row to test Wrapped without waiting a week
-                    it.setOnLongClickListener { v -> v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); openWrapped(debug = true); true }
-                }
-            },
-            Item(Page.EXTRAS, "Weekly recap", "typing wrapped week recap achievements stats share streak", group = "Weekly recap") {
-                ui.link("Weekly recap", "Your week in typing, with achievements") { showWrapped() }
             },
             Item(Page.EXTRAS, "Turkish letters", "turkish ş ğ ı long press hold alternate extra letters accents", group = "Extra letters") {
                 ui.toggle("Turkish letters", "ş, ğ and ı when you hold S, G and I", "alts_tr", false)
@@ -1282,9 +1273,14 @@ class SettingsActivity : Activity() {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
         val active = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith(packageName) == true
-        val label = when { active -> "●  Active"; enabled -> "●  Enabled"; else -> "●  Not enabled" }
+        val label = when { active -> "●  Active"; enabled -> "●  Tap to switch"; else -> "●  Tap to enable" }
         val badge = status
         if (animate && badge is BlurTextView) badge.setTextBlur(label) else badge?.text = label
+        // the setup already turns the keyboard on; only when it is not active does the chip become a shortcut to fix that
+        badge?.let { b ->
+            if (active) { b.setOnClickListener(null); b.isClickable = false }
+            else b.setOnClickListener { if (enabled) imm.showInputMethodPicker() else startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+        }
     }
 
     /**
@@ -1319,9 +1315,7 @@ class SettingsActivity : Activity() {
         status = null
         if (page == Page.HOME) {
             val st = ui.badge(minW = 150.dp).also { status = it }
-            top.addView(ui.card(LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(LinearLayout(context).apply {
+            val hero = LinearLayout(this).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     addView(ui.heroTile(R.drawable.ic_set_typing), LinearLayout.LayoutParams(Metrics.HERO.dp, Metrics.HERO.dp).apply { marginEnd = 14.dp })
                     addView(LinearLayout(context).apply {
@@ -1339,15 +1333,8 @@ class SettingsActivity : Activity() {
                         })
                         addView(st, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 5.dp })
                     }, LinearLayout.LayoutParams(0, -2, 1f))
-                })
-                addView(LinearLayout(context).apply {
-                    addView(ui.button("Enable", false) { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
-                        LinearLayout.LayoutParams(0, Metrics.BUTTON_H.dp, 1f).apply { marginEnd = 6.dp })
-                    addView(ui.button("Switch", true) {
-                        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
-                    }, LinearLayout.LayoutParams(0, Metrics.BUTTON_H.dp, 1f).apply { marginStart = 6.dp })
-                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 16.dp })
-            }, h = 16.dp, v = 16.dp), ui.lp(bottom = 14.dp))
+            }
+            top.addView(HomeCard(this, ui, hero, Profile.name(this).ifEmpty { "you" }) { openWrapped() }, ui.lp(bottom = 14.dp))
             updateStatus()
         } else {
             top.addView(ui.title(page.label).apply { setPadding(4.dp, 4.dp, 0, 6.dp) })
@@ -1545,7 +1532,7 @@ class SettingsActivity : Activity() {
             .show())
     }
 
-    // ---- Extras: snippets manager and weekly recap ----
+    // ---- Extras: snippets manager ----
     private fun showSnippets() {
         val l = Snippets.all(this)
         val b = ui.dialog("Snippets")
@@ -1569,9 +1556,9 @@ class SettingsActivity : Activity() {
         ui.tint(b.show())
     }
 
-    private fun openWrapped(debug: Boolean = false) {
+    private fun openWrapped() {
         if (wrapped != null) return
-        val s = WrappedScreen(this, ui, onStoryStart = {}, debug = debug) { closeWrapped() }
+        val s = WrappedScreen(this, ui, onStoryStart = {}) { closeWrapped() }
         wrapped = s
         menuRoot.addView(s, FrameLayout.LayoutParams(-1, -1))
         s.setInsets(insetTop, insetBottom)
@@ -1584,72 +1571,6 @@ class SettingsActivity : Activity() {
         val s = wrapped ?: return
         wrapped = null
         s.animate().alpha(0f).setDuration(220).withEndAction { menuRoot.removeView(s) }.start()
-    }
-
-    private fun showWrapped() {
-        val face = ResourcesCompat.getFont(this, R.font.gsr_bold)
-        fun tv(t: String, size: Float, color: Int, bold: Boolean = false, top: Int = 0) = TextView(this).apply {
-            text = t; textSize = size; setTextColor(color); if (bold && face != null) typeface = face
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = top }
-        }
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24.dp, 8.dp, 24.dp, 8.dp) }
-        val scroll = ScrollView(this).apply { addView(col) }
-        val w = TypingStats.week(this, 0); val p = TypingStats.week(this, 1)
-        if (!TypingStats.enabled(this)) col.addView(tv("Typing stats are off. Turn on Collect typing stats under Typing to get a weekly recap.", 15f, ui.onSurface))
-        else {
-            col.addView(tv(Profile.name(this).let { if (it.isEmpty()) "This week" else "$it's week" } + " · " + Wrapped.range(w), 14f, ui.onSurfaceVar))
-            fun cell(num: String, label: String, delta: String) = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                addView(tv(num, 26f, ui.onSurface, true)); addView(tv(label, 13f, ui.onSurfaceVar))
-                if (delta.isNotEmpty()) addView(tv(delta, 12f, ui.primary))
-            }
-            fun pair(a: View, b: View) = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; addView(a); addView(b)
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = 14.dp }
-            }
-            col.addView(pair(cell(Wrapped.n(w.keys), "keys", Wrapped.delta(w.keys, p.keys)), cell(Wrapped.n(w.words), "words", Wrapped.delta(w.words, p.words))))
-            col.addView(pair(cell(if (w.wpm > 0) "${w.wpm}" else "–", "WPM", Wrapped.delta(w.wpm, p.wpm)),
-                cell(if (w.keys > 0) String.format(java.util.Locale.US, "%.0f%%", w.accuracy) else "–", "keys kept", "")))
-            // seven bars, Monday first; the busiest day is solid, the rest softer
-            val max = (w.days.maxOrNull() ?: 0).coerceAtLeast(1)
-            val bars = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(-1, 88.dp).apply { topMargin = 18.dp }
-            }
-            val anim = animationsOn(this)
-            "MTWTFSS".forEachIndexed { i, d ->
-                val bar = View(this).apply {
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        cornerRadius = 6.dp.toFloat(); setColor(ui.primary); alpha = if (w.days[i] == max && w.days[i] > 0) 255 else 110
-                    }
-                    pivotY = (66.dp * (w.days[i].toFloat() / max)).coerceAtLeast(4.dp.toFloat())
-                    if (anim) { scaleY = 0f; animate().scaleY(1f).setStartDelay(i * 40L).setDuration(380).setInterpolator(android.view.animation.DecelerateInterpolator()).start() }
-                }
-                bars.addView(LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
-                    addView(bar, LinearLayout.LayoutParams(16.dp, (66.dp * (w.days[i].toFloat() / max)).toInt().coerceAtLeast(4.dp)))
-                    addView(tv("$d", 12f, ui.onSurfaceVar, top = 6.dp))
-                }, LinearLayout.LayoutParams(0, -1, 1f))
-            }
-            col.addView(bars)
-            val facts = listOfNotNull(Wrapped.busiestDay(w)?.let { "Busiest day: $it" }, Wrapped.busiestHour(w)?.let { "Busiest hour: $it" },
-                TypingStats.streak(this).takeIf { it >= 2 }?.let { "Streak: $it days" }, Wrapped.topLetters(w).takeIf { it.isNotEmpty() }?.let { "Top letters: $it" })
-            if (facts.isNotEmpty()) col.addView(tv(facts.joinToString("\n"), 14f, ui.onSurface, top = 16.dp).apply { setLineSpacing(0f, 1.2f) })
-        }
-        val ach = Wrapped.achievements(this)
-        col.addView(tv("Achievements  ${ach.count { it.unlocked }}/${ach.size}", 17f, ui.onSurface, true, 22.dp))
-        val done = ach.filter { it.unlocked }.sortedByDescending { it.isNew }
-        if (done.isEmpty()) col.addView(tv("Nothing unlocked yet. Keep typing.", 14f, ui.onSurfaceVar, top = 8.dp))
-        else col.addView(tv(done.joinToString("\n") { "✓  " + it.ach.title + " · " + it.ach.goal + if (it.isNew) "  NEW" else "" }, 14f, ui.onSurface, top = 8.dp).apply { setLineSpacing(0f, 1.2f) })
-        val next = ach.filter { !it.unlocked }.sortedByDescending { it.value.toFloat() / it.ach.target }.take(2)
-        if (next.isNotEmpty()) col.addView(tv("Next up\n" + next.joinToString("\n") { it.ach.title + " · " + Wrapped.n(it.value) + " / " + Wrapped.n(it.ach.target) }, 13f, ui.onSurfaceVar, top = 12.dp).apply { setLineSpacing(0f, 1.2f) })
-        ui.tint(ui.dialog("Weekly recap").setView(scroll)
-            .setPositiveButton("Share") { _, _ ->
-                startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
-                    .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, Wrapped.shareText(this)), "Share your week"))
-            }
-            .setNegativeButton("Close", null).show())
     }
 
     private fun targetCode() = Prefs.str(this, "tr_target", "").ifEmpty { Languages.defaultTarget(this) }
