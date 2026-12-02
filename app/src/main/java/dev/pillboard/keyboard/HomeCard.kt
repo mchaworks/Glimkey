@@ -81,6 +81,20 @@ internal class HomeCard(
         addView(grab, LayoutParams(36.dp, 4.dp, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = 9.dp })
     }
 
+    /**
+     * FrameLayout only re-measures its match_parent children against its own final size when there are TWO or more of
+     * them. [faces] is the only one here, so under a wrap_content parent it kept the height of the status row (~64dp)
+     * while the card itself grew to [minimumHeight]: a short card, a gap below it, the caption floating, and the
+     * Glimkey card squashed so its text overlapped. Measure [faces] to the card's final size ourselves.
+     */
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        super.onMeasure(widthSpec, heightSpec)
+        faces.measure(
+            View.MeasureSpec.makeMeasureSpec(measuredWidth, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(measuredHeight, View.MeasureSpec.EXACTLY),
+        )
+    }
+
     override fun performClick(): Boolean { flip(); return super.performClick() }
 
     // ---------------------------------------------------------------------------------------------------------
