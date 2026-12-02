@@ -226,8 +226,8 @@ class KbTokens(ctx0: Context, val theme: KbTheme = KbTheme.current(ctx0), custom
      * and soft upper light (AGSL on API 33+ when "Liquid light" is on, gradients otherwise), plus a hairline outline.
      * Also supplies the rounded outline used for clipping and for the window-blur mask.
      */
-    fun shell(fill: Int = glassFill): GlassSurfaceDrawable =
-        GlassSurfaceDrawable(this, containerRadius, fill, GlassSurfaceDrawable.Style.SHELL, isGlass && BackEffect.pressGlow(ctx), squareBottom = true)   // real blur or flat tint; optional press glow only
+    fun shell(fill: Int = glassFill, squareBottom: Boolean = true): GlassSurfaceDrawable =
+        GlassSurfaceDrawable(this, containerRadius, fill, GlassSurfaceDrawable.Style.SHELL, isGlass && BackEffect.pressGlow(ctx), squareBottom = squareBottom)   // real blur or flat tint; optional press glow only
 
     fun stripBackground(): Drawable = GradientDrawable().apply {
         setColor(stripFill); cornerRadius = stripRadius

@@ -487,7 +487,8 @@ class SettingsActivity : Activity() {
         s.refresh(CustomTheme.loadDraft(this), animate = false)
         buildPreview()
         buildStudioSheet()
-        // the studio blooms out of the button that opened it
+        s.onFirstLayout = { buildStudioSheet() }      // once the studio has a size, so no page or tab is ever laid out at width 0
+        // the studio opens out of the button that was tapped
         val at = IntArray(2)
         if (from != null) { from.getLocationOnScreen(at); s.open(at[0] + from.width / 2, at[1] + from.height / 2) } else s.open()
     }
@@ -1782,35 +1783,48 @@ class SettingsActivity : Activity() {
         // ...and it shows the draft, so what is being built never leaks into the keyboard that is in use
         val draft = if (building()) CustomTheme.loadDraft(this) else null
         val t = KbTokens(this, th, draft)
-        val scale = if (studio != null) 0.92f else 0.6f        // the studio keyboard floats big; the pinned one is a miniature
+        // the studio shows the real keyboard at its real size (same padding, key sizes, strip and shell fill as PillboardService);
+        // the pinned preview on the other pages stays a 60% miniature
+        val real = studio != null
+        val scale = if (real) 1f else 0.6f
         val h = (Prefs.int(this, "key_h", 50).dp * scale).toInt()
-        val g = ((draft?.keyGap ?: Prefs.keyGap(this, th)).dp * scale).toInt()
+        val gDp = draft?.keyGap ?: Prefs.keyGap(this, th)
+        val g = (gDp.dp * scale).toInt()
         holder.removeAllViews()
+        val blurAsked = t.isGlass && Prefs.bool(this@SettingsActivity, "blur", false)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(5.dp, 6.dp, 5.dp, 6.dp)
-            background = t.shell(if (t.isGlass && Prefs.bool(this@SettingsActivity, "blur", false)) t.glassFillBlur else t.glassFill)
+            if (real) setPadding(7.dp, 8.dp, 7.dp, 8.dp) else setPadding(5.dp, 6.dp, 5.dp, 6.dp)
+            // the real keyboard: solid shell when blur is off, the near-opaque tier when it is on (there is no window blur to
+            // sit on in here, and a see-through shell over the studio is exactly what the real one must never look like)
+            background = if (real) t.shell(if (blurAsked) t.glassFillNoBlur else t.background, squareBottom = false)
+                else t.shell(if (blurAsked) t.glassFillBlur else t.glassFill)
         }
         // same refraction as the real keyboard, so the toggle is visible right here
         if (Build.VERSION.SDK_INT >= 33 && t.isGlass) ShellRefraction(card, t.containerRadius).update(Prefs.bool(this, "refract", false))
         if (Prefs.bool(this, "suggest", true) || Prefs.bool(this, "translate", false)) {
+            val stripFont = if (real) androidx.core.content.res.ResourcesCompat.getFont(this, R.font.gsr_medium) else null
             card.addView(LinearLayout(this).apply {
                 isBaselineAligned = false
                 background = t.stripBackground()
-                setPadding(2.dp, 2.dp, 2.dp, 2.dp)
+                if (real) setPadding(3.dp, 3.dp, 3.dp, 3.dp) else setPadding(2.dp, 2.dp, 2.dp, 2.dp)
                 listOf("I", "The", "I'm").forEachIndexed { i, w ->
                     if (i > 0) addView(android.view.View(context).apply { setBackgroundColor(t.divider) },
-                        LinearLayout.LayoutParams(1.dp, 12.dp).apply { gravity = Gravity.CENTER_VERTICAL })
+                        LinearLayout.LayoutParams(1.dp, if (real) 14.dp else 12.dp).apply { gravity = Gravity.CENTER_VERTICAL })
                     addView(android.widget.TextView(context).apply {
-                        text = w; textSize = 13f; gravity = Gravity.CENTER; setTextColor(t.keyText); t.typeface?.let { typeface = it }
+                        text = w; textSize = if (real) 16f else 13f; gravity = Gravity.CENTER; setTextColor(t.keyText)
+                        if (t.typeface != null) typeface = t.typeface else if (i == 1 && stripFont != null) typeface = stripFont
                     }, LinearLayout.LayoutParams(0, -1, 1f))
                 }
                 // the strip button, showing the feature it currently carries
                 addView(ImageView(context).apply {
                     setImageResource(StripFeature.current(this@SettingsActivity).icon)
-                    imageTintList = ColorStateList.valueOf(t.keyText); alpha = 0.85f; setPadding(7.dp, 7.dp, 7.dp, 7.dp)
-                }, LinearLayout.LayoutParams(32.dp, -1))
-            }, LinearLayout.LayoutParams(-1, 30.dp).apply { setMargins(2.dp, 0, 2.dp, 2.dp) })
+                    imageTintList = ColorStateList.valueOf(t.keyText); alpha = 0.85f
+                    if (real) setPadding(12.dp, 10.dp, 12.dp, 10.dp) else setPadding(7.dp, 7.dp, 7.dp, 7.dp)
+                }, LinearLayout.LayoutParams(if (real) 46.dp else 32.dp, -1))
+            }, LinearLayout.LayoutParams(-1, if (real) 42.dp else 30.dp).apply {
+                if (real) setMargins(3.dp, 0, 3.dp, 3.dp) else setMargins(2.dp, 0, 2.dp, 2.dp)
+            })
         }
         /** label, weight, style, icon (0 = text key) */
         class K(val label: String, val w: Float, val style: KeyStyle = KeyStyle.LETTER, val icon: Int = 0)
@@ -1822,13 +1836,14 @@ class SettingsActivity : Activity() {
             keys.forEach { k ->
                 addView(KeyView(context, k.label, k.style, t, false, k.icon) {}.apply {
                     tag = k.style                              // the studio maps a tap on this key to its colour slot
-                    textSize = if (k.label.length == 1 && k.icon == 0) 16f else 13f
-                    iconSize = 16.dp
+                    if (real) setHitInset(gDp.dp, (gDp + 2).dp)      // exactly how the real keyboard spaces its keys
+                    else { textSize = if (k.label.length == 1 && k.icon == 0) 16f else 13f; iconSize = 16.dp }
                     if (hintsOn && k.icon == 0 && k.label.length == 1 && k.label[0].isLetter()) {
-                        hintSizeSp = 7f
+                        if (!real) hintSizeSp = 7f
                         hintChar = keyHint(k.label[0], numRowOn)
                     }
-                }, LinearLayout.LayoutParams(0, rh, k.w).apply { setMargins(g, g + 2.dp, g, g + 2.dp) })
+                }, if (real) LinearLayout.LayoutParams(0, rh + 2 * (gDp + 2).dp, k.w)
+                   else LinearLayout.LayoutParams(0, rh, k.w).apply { setMargins(g, g + 2.dp, g, g + 2.dp) })
             }
             if (gutter > 0f) addView(android.view.View(context), LinearLayout.LayoutParams(0, 1, gutter))
         }

@@ -313,6 +313,7 @@ class PillboardService : InputMethodService() {
         val sameField = restarting && !rebuild && fieldKey == lastFieldKey && root != null && host?.isAttachedToWindow == true
         lastFieldKey = fieldKey
         if (sameField) {
+            forceBlur()      // the system may have dropped the window blur while the keyboard stayed: re-assert it (a translucent shell with no blur under it is see-through)
             val prevShift = shift
             autoCap()
             if (prevShift != shift) updateShiftUi()
@@ -337,6 +338,25 @@ class PillboardService : InputMethodService() {
             Thread { TypingSound.warm(app) }.apply { isDaemon = true }.start()
         }
         if (Prefs.bool(this, "keypreview", true)) root?.post { root?.let { r -> if (r.isAttachedToWindow) preview?.warm(r) } }
+    }
+
+    /**
+     * The window blur radius lives on the window, not on our state: the system can reset it (window hidden and shown again,
+     * the IME surface recreated, blur switched off and on by battery saver or the OEM). [lastBlurRadius] remembered the old
+     * value and so never pushed it again, which left the shell translucent with nothing blurred behind it: the app's text
+     * showed straight through the keyboard. Every time the window is shown the blur is pushed again, and once more a moment
+     * later, because some skins apply their own reset just after the window appears.
+     */
+    override fun onWindowShown() {
+        super.onWindowShown()
+        forceBlur()
+        host?.postDelayed({ forceBlur() }, 250L)
+    }
+
+    private fun forceBlur() {
+        if (host == null || root == null) return      // no input view yet: onCreateInputView applies it
+        lastBlurRadius = -1
+        applyBlur()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
