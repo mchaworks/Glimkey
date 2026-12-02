@@ -342,6 +342,9 @@ class SettingsActivity : Activity() {
             Item(Page.FEEDBACK, "Sound volume", "volume loud quiet click", group = "Typing sound", visible = { Prefs.bool(this, "sound", false) }) {
                 ui.slider("Sound volume", 10, 300, "sound_vol", 60, listOf("Quiet" to 30, "Standard" to 60, "Loud" to 100, "Max" to 300), unit = "%") { TypingSound.play(this, TypingSound.Kind.STANDARD) }
             },
+            Item(Page.FEEDBACK, "Recap sounds", "wrapped recap weekly sound audio chime pluck intro scratch quiet silent", group = "Recap") {
+                ui.toggle("Recap sounds", "Soft chimes while your Typing Wrapped plays. Silent mode mutes them", WrappedSound.PREF, true) { if (it) WrappedSound.play(this, WrappedSound.Cue.OK) }
+            },
             Item(Page.ADVANCED, "Glow strength", "glow dark mode light dim bright brightness liquid glass night intensity off buttons search bar", group = "Glow (dark mode)", visible = { ui.night }) {
                 ui.slider("Glow strength", 0, 60, "glow_dark", 6, listOf("Off" to 0, "Faint" to 6, "Medium" to 20, "Bright" to 40), unit = "%") { refreshGlow() }
             },
@@ -1686,7 +1689,7 @@ class SettingsActivity : Activity() {
             Page.EXTRAS to listOf(Snippets.PREF, "calc", "alts_tr", "alts_pl"),
             Page.LAYOUT to listOf("layout_style", "fieldaware", "numrow", "keyhint", "emoji", "emoji_pos", "onehand", "bottom_pad", "strip_feature"),
             Page.FEEDBACK to listOf("haptic", "haptic_strength", "haptic_style", "haptic_engine", "haptic_keytype", "haptic_adaptive", "haptic_release",
-                "haptic_slide", "sound", "sound_style", "sound_vol"),
+                "haptic_slide", "sound", "sound_style", "sound_vol", WrappedSound.PREF),
             Page.LOOK_THEME to listOf(KbTheme.PREF, "mode"),
             Page.LOOK_BUILDER to CustomTheme.KEYS,
             Page.LOOK_COLOR to listOf("preset", "accent_v2", "dynamic", "hue", "accent_style", "tritone"),

@@ -9,6 +9,7 @@ object Changelog {
             "Build your own › Colors › Wallpaper shell: Tint, Palette or Window make the shell, keys and accent follow your wallpaper",
             "Window shows a soft copy of the wallpaper behind the keys, or a soft color mesh when Android does not share it",
             "Letters with alternates (é, ü, ñ…), hints and the @ / . keys now type the moment you touch them. Holding to pick an alternate takes the first letter back",
+            "Typing Wrapped has soft sounds: a breath as the card rises, a turn, foil grains while you scratch, a glass glide for the scan, a bell when verified, and a pluck for every slide that climbs the scale. Switch them off under Feedback › Recap sounds",
             "Haptics: lifting your finger no longer makes the next tap feel weaker, so fast typing feels even",
             "Suggestions update right after the key feedback, with less work per key and fewer reads from the app you type in",
             "The studio sliders can no longer be pulled away by the sheet scrolling, and the cards keep their rounded corners",

@@ -161,6 +161,7 @@ internal class WrappedScreen(
 
     fun start() {
         backdrop.moveTo(3)
+        WrappedSound.play(act, WrappedSound.Cue.INTRO)
         fun rise(v: View, delay: Long, dy: Float) {
             if (!anim) { v.alpha = 1f; return }
             v.translationY = dy
@@ -198,6 +199,7 @@ internal class WrappedScreen(
     private fun flip() {
         if (flipped) return
         flipped = true
+        WrappedSound.play(act, WrappedSound.Cue.FLIP)
         swapHint("Scratch the foil to verify your week")
         fun done() {
             cardBox.rotationY = 0f; voucher.rotationY = 0f
@@ -248,7 +250,7 @@ internal class WrappedScreen(
         s.post { s.begin() }
     }
 
-    override fun onDetachedFromWindow() { live.forEach { it.cancel() }; super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { live.forEach { it.cancel() }; WrappedSound.release(); super.onDetachedFromWindow() }
 
     // =============================================================================================================
     // The scratch voucher: foil over a barcode panel. Scratch about half of it and the rest comes off by itself.
@@ -350,16 +352,24 @@ internal class WrappedScreen(
 
         private fun coverage() = covered / (gx * gy).toFloat()
 
+        private var grain = 0
+        /** A grain of foil, a little higher the more is scratched away; two samples, alternated, so it never sounds like a loop. */
+        private fun scratchSound() {
+            grain++
+            val cue = if (grain % 2 == 0) WrappedSound.Cue.SCRATCH1 else WrappedSound.Cue.SCRATCH2
+            WrappedSound.play(act, cue, 0.85f + coverage() * 0.55f + (grain % 3) * 0.04f)
+        }
+
         override fun onTouchEvent(e: MotionEvent): Boolean {
             val cv = fc ?: return false
             if (!armed || revealed) return false
             val x = e.x - panel.left; val y = e.y - panel.top
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { parent?.requestDisallowInterceptTouchEvent(true); lx = x; ly = y; cv.drawLine(x, y, x + 0.1f, y, erase); mark(x, y); invalidate() }
+                MotionEvent.ACTION_DOWN -> { parent?.requestDisallowInterceptTouchEvent(true); lx = x; ly = y; cv.drawLine(x, y, x + 0.1f, y, erase); mark(x, y); invalidate(); scratchSound() }
                 MotionEvent.ACTION_MOVE -> {
                     cv.drawLine(lx, ly, x, y, erase); markLine(lx, ly, x, y); lx = x; ly = y; invalidate()
                     val now = e.eventTime
-                    if (now - lastTick > 80) { lastTick = now; performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+                    if (now - lastTick > 80) { lastTick = now; performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); scratchSound() }
                     if (!hinted && coverage() > 0.45f) { hinted = true; swapHint("Lift your finger to scan") }
                 }
                 // the scan only starts once the finger is up: nothing moves under it while it scratches
@@ -382,6 +392,7 @@ internal class WrappedScreen(
 
         private fun scan() {
             if (!anim) { finish(); return }
+            WrappedSound.play(act, WrappedSound.Cue.SCAN)       // its glide follows the light across the card
             ValueAnimator.ofFloat(0f, 1f, 0f, 1f).apply {
                 duration = 2000; interpolator = LinearInterpolator()
                 addUpdateListener { scanX = it.animatedValue as Float; invalidate() }
@@ -396,6 +407,7 @@ internal class WrappedScreen(
             verdictState = if (ok) 1 else 2
             val kind = if (Build.VERSION.SDK_INT >= 30) (if (ok) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.REJECT) else HapticFeedbackConstants.LONG_PRESS
             performHapticFeedback(kind)
+            WrappedSound.play(act, if (ok) WrappedSound.Cue.OK else WrappedSound.Cue.NO)
             if (!anim) { stamp = 1f; invalidate(); onResult?.invoke(ok); return }
             ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = soft.settleMs; interpolator = soft
@@ -549,6 +561,9 @@ internal class WrappedScreen(
                 v.animate().alpha(1f).translationY(0f).setStartDelay(160L + k * 90L).setDuration(soft.settleMs).setInterpolator(soft).start()
             }
             b.play()
+            // one pluck per slide, a step higher each time; the last slide resolves
+            if (i == slides.size - 1 && slides.size > 1) WrappedSound.play(act, WrappedSound.Cue.END)
+            else WrappedSound.play(act, WrappedSound.Cue.SLIDE, WrappedSound.slideRate(i))
             seg.set(i, 0f)
             val last = i == slides.size - 1
             if (last) { seg.set(i, 1f); endRow.visibility = View.VISIBLE; endRow.animate().alpha(1f).setStartDelay(500).setDuration(300).start() }
