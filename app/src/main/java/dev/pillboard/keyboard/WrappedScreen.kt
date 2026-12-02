@@ -51,6 +51,8 @@ internal class WrappedScreen(
     private val act: Activity,
     private val ui: SettingsUi,
     private val onStoryStart: () -> Unit,
+    /** Hidden test mode (long-press the Typing Wrapped row): skips the one-week wait and falls back to demo numbers when there is too little typing. */
+    private val debug: Boolean = false,
     private val onClose: () -> Unit,
 ) : FrameLayout(act) {
 
@@ -60,10 +62,12 @@ internal class WrappedScreen(
     private val bouncy = SpringInterpolator(0.55f, 24f)
     private val anim = animationsOn(act)
     private val name = Profile.name(act).ifEmpty { "you" }
-    private val ready = Wrapped.ready(act)
-    private val pk = Wrapped.pick(act)
+    private val ready = debug || Wrapped.ready(act)
+    private val real = Wrapped.pick(act)
+    private val realOk = TypingStats.enabled(act) && real.w.keys >= 50
+    private val pk = if (debug && !realOk) demoPick() else real
     private val rangeText = Wrapped.range(pk.w)
-    private val hasData = TypingStats.enabled(act) && pk.w.keys >= 50
+    private val hasData = debug || realOk
     private val live = ArrayList<Animator>()
 
     private val backdrop = SetupBackdrop(act, ui.primary, ui.tertiary, ui.secondaryContainer, ui.pageBg, ui.night)
@@ -88,7 +92,7 @@ internal class WrappedScreen(
         addView(cardLayer, LayoutParams(-1, -1))
 
         titleTv.apply {
-            text = "Typing Wrapped"; textSize = 15f; setTextColor(ui.onSurfaceVar); typeface = bold; letterSpacing = 0.12f; alpha = 0f
+            text = if (debug) "Typing Wrapped · DEBUG" else "Typing Wrapped"; textSize = 15f; setTextColor(ui.onSurfaceVar); typeface = bold; letterSpacing = 0.12f; alpha = 0f
         }
         cardLayer.addView(titleTv, LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 40.dp })
 
@@ -143,7 +147,7 @@ internal class WrappedScreen(
         }
         rise(titleTv, 100, 14.dp.toFloat())
         rise(hint, 700, 14.dp.toFloat())
-        if (anim) { cardBox.rotationZ = -5f; cardBox.scaleX = 0.92f; cardBox.scaleY = 0.92f; cardBox.animate().rotationZ(0f).scaleX(1f).scaleY(1f).setStartDelay(150).setDuration(soft.settleMs).setInterpolator(soft).start() }
+        if (anim) { cardBox.rotation = -5f; cardBox.scaleX = 0.92f; cardBox.scaleY = 0.92f; cardBox.animate().rotation(0f).scaleX(1f).scaleY(1f).setStartDelay(150).setDuration(soft.settleMs).setInterpolator(soft).start() }
         rise(cardBox, 150, 110.dp.toFloat())
         front.play()
         postDelayed({ flip() }, if (anim) 1900L else 400L)
@@ -704,6 +708,19 @@ internal class WrappedScreen(
             return b
         }
     }
+}
+
+/** Sample week for the debug mode, so every story slide has something to show. */
+private fun demoPick(): Wrapped.Pick {
+    val day = 86_400_000L
+    val start = java.util.Date(System.currentTimeMillis() - 6 * day)
+    fun week(k: Float) = TypingStats.Week(
+        start, (12480 * k).toInt(), (2310 * k).toInt(), (748 * k).toInt(), (3256 * k).toInt(), 68,
+        IntArray(26) { i -> if (i < 5) intArrayOf(1420, 1130, 980, 910, 870)[i] else 40 + i * 11 },
+        intArrayOf(40, 5, 0, 0, 0, 10, 90, 220, 380, 610, 540, 420, 380, 450, 520, 480, 390, 330, 610, 820, 1240, 1480, 980, 310),
+        intArrayOf(1800, 2200, 1500, 2600, 1900, 1400, 1080),
+    )
+    return Wrapped.Pick(week(1f), week(0.87f), "This week")
 }
 
 // ================================================================================================================

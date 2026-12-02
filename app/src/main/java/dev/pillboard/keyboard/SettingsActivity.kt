@@ -179,7 +179,10 @@ class SettingsActivity : Activity() {
                 ui.toggle("Calculator", "Adds a calculator to the strip button. Hold or swipe the button to switch to it.", "calc", false) { renderBody() }
             },
             Item(Page.EXTRAS, "Typing Wrapped", "typing wrapped story stories scratch card barcode verify week spotify recap share", group = "Typing Wrapped") {
-                ui.link("Typing Wrapped", "Scratch your card, then watch your week") { openWrapped() }
+                ui.link("Typing Wrapped", "Scratch your card, then watch your week") { openWrapped() }.also {
+                    // hidden: hold the row to test Wrapped without waiting a week
+                    it.setOnLongClickListener { v -> v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); openWrapped(debug = true); true }
+                }
             },
             Item(Page.EXTRAS, "Weekly recap", "typing wrapped week recap achievements stats share streak", group = "Weekly recap") {
                 ui.link("Weekly recap", "Your week in typing, with achievements") { showWrapped() }
@@ -1566,9 +1569,9 @@ class SettingsActivity : Activity() {
         ui.tint(b.show())
     }
 
-    private fun openWrapped() {
+    private fun openWrapped(debug: Boolean = false) {
         if (wrapped != null) return
-        val s = WrappedScreen(this, ui, onStoryStart = {}) { closeWrapped() }
+        val s = WrappedScreen(this, ui, onStoryStart = {}, debug = debug) { closeWrapped() }
         wrapped = s
         menuRoot.addView(s, FrameLayout.LayoutParams(-1, -1))
         s.setInsets(insetTop, insetBottom)
