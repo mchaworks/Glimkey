@@ -5,6 +5,14 @@ object Changelog {
     class Entry(val title: String, val notes: List<String>)
 
     val entries = listOf(
+        Entry("Fun mode: levels, ranks and a race", listOf(
+            "Streak levels: the space bar glows amber at 25 keys, trembles lightly in orange at 50 and catches fire in red at 100, with embers rising off it. Each level has its own color and a higher note, with a flash and a ring when you reach it. Switch it off under Extras > Fun mode > Streak levels",
+            "The badge now shows a rank under your wpm and streak: Warm-up, Rolling, Turbo, Blazing or Legend. It needs both a long enough streak and enough speed, and every rank above Warm-up adds a small spark",
+            "Race your best: the live numbers on the space bar now end with the gap to your best wpm, like +6 or −3. The text turns green when you are ahead of it. It shows once you have a best (a run of 15 keys or more)",
+            "Combo warning: when your pause is almost long enough to end the run, the space bar blinks softly with a red outline. Type again in time and a mint ring closes on it with a small SAVED and two quick notes. Switch it off under Extras > Fun mode > Combo warning",
+            "Key notes (off by default): every key plays one note of a pentatonic scale, lowest on the space bar and rising from left to right across the keyboard, so typing sounds like a melody. Turn it on under Extras > Fun mode > Key notes. It needs Sound on and can clash with a sound pack",
+            "Fixed the Update page showing only \"Something went wrong\": when GitHub limits requests or blocks its API, Glimkey now reads the release from github.com instead, and when it still fails the page says why (no connection, GitHub limiting requests, no release yet)",
+        )),
         Entry("Fun mode", listOf(
             "New strip button: Fun mode (a sparkle). Turn it on under Settings > Extras > Fun mode, then hold or swipe the strip button to pick it. Tap it to switch the game on or off",
             "While it is on, the space bar shows your speed and your streak as you type (one key = one step). The numbers appear after three keys",

@@ -532,6 +532,9 @@ class KeyView(
     private var fill = 0
     private var pressedFill = 0
     private var ink = 0
+    /** Fun mode tints the live label (for example green while you are ahead of your best). 0 = the key's own ink. */
+    private var liveInk = 0
+    internal fun setLiveInk(color: Int) { liveInk = color; setTextColor(if (color != 0) color else ink) }
     private var pressedInk = 0
     private var icon: Drawable? = null
     private var restColors = IntArray(2)
@@ -872,7 +875,7 @@ class KeyView(
         morph?.cancel()
         paint(down, tx, ty)
         if (!down) springCorners()
-        setTextColor(if (down) pressedInk else ink)
+        setTextColor(if (down) pressedInk else if (liveInk != 0) liveInk else ink)
         icon?.setTint(if (down) pressedInk else ink)
         invalidate()
         // shrink by a fixed ~4dp per axis (not a percentage), so wide keys such as space don't lose a lot of width

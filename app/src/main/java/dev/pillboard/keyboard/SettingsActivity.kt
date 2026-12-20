@@ -185,7 +185,16 @@ class SettingsActivity : Activity() {
                 ui.toggle("Sound", "A short bright sound when the space bar pops, and a soft note every ten keys of a streak. Silent mode mutes it.", FunMode.SOUND, true) { if (it) FunSound.preview(this) }
             },
             Item(Page.EXTRAS, "Live numbers", "fun mode live numbers wpm streak space bar show", group = "Fun mode", visible = { FunMode.enabled(this) }) {
-                ui.toggle("Live numbers", "Show wpm and streak on the space bar while you type. Off: you only see the pop at the end.", FunMode.LIVE, true)
+                ui.toggle("Live numbers", "Show wpm and streak on the space bar while you type, and how far you are from your best wpm (+6 when you are past it, in green). Off: you only see the pop at the end.", FunMode.LIVE, true)
+            },
+            Item(Page.EXTRAS, "Streak levels", "fun mode streak levels glow shake fire on fire 25 50 100 combo", group = "Fun mode", visible = { FunMode.enabled(this) }) {
+                ui.toggle("Streak levels", "The space bar changes as your streak climbs: it glows at 25 keys, trembles lightly at 50 and catches fire at 100, each level with a higher note.", FunMode.LEVELS, true)
+            },
+            Item(Page.EXTRAS, "Combo warning", "fun mode combo warning blink pause saved streak break", group = "Fun mode", visible = { FunMode.enabled(this) }) {
+                ui.toggle("Combo warning", "The space bar blinks when your pause is almost long enough to end the run. Type again in time and the run is saved.", FunMode.WARN, true)
+            },
+            Item(Page.EXTRAS, "Key notes", "fun mode key notes melody pentatonic scale music tone typing sound", group = "Fun mode", visible = { FunMode.enabled(this) }) {
+                ui.toggle("Key notes", "Every key plays one note of a pentatonic scale, so typing sounds like a melody. Needs Sound on. Off by default: it can clash with a sound pack.", FunMode.NOTES, false) { if (it) FunSound.previewNote(this) }
             },
             Item(Page.EXTRAS, "Pop after", "fun mode pop delay stop typing idle quick relaxed", group = "Fun mode", visible = { FunMode.enabled(this) }) {
                 ui.segmentRow("Pop after", FunMode.IDLE, "1200", listOf("800" to "Quick", "1200" to "Normal", "2000" to "Relaxed")) { }
@@ -786,6 +795,7 @@ class SettingsActivity : Activity() {
     private var updUrl = ""
     private var updNotes = ""
     private var updDate = ""
+    private var updErr = ""                 // why the last check failed, in words
     private var updIsApk = false
     private var updProgress = 0
     @Volatile private var updCancel = false
@@ -821,7 +831,7 @@ class SettingsActivity : Activity() {
             Upd.AVAILABLE -> "You have build $mine"
             Upd.DOWNLOADING -> "$updProgress%"
             Upd.READY -> "Build $updBuild is downloaded"
-            Upd.ERROR -> "Check your connection and try again"
+            Upd.ERROR -> updErr.ifEmpty { "Check your connection and try again" }
         }
         val bold = ResourcesCompat.getFont(this, R.font.gsr_bold)
         body.addView(ui.card(LinearLayout(this).apply {
@@ -1003,35 +1013,15 @@ class SettingsActivity : Activity() {
         if (page == Page.UPDATE) buildBody()
         val mine = buildCode()
         Thread {
-            var res = Upd.ERROR; var n = 0; var url = ""; var notes = ""; var date = ""; var apk = false
+            var res = Upd.ERROR; var n = 0; var url = ""; var notes = ""; var date = ""; var apk = false; var err = ""
             try {
-                val c = java.net.URL("https://api.github.com/repos/mchaworks/Glimkey/releases/latest").openConnection() as java.net.HttpURLConnection
-                c.connectTimeout = 8000; c.readTimeout = 8000
-                c.setRequestProperty("Accept", "application/vnd.github+json")
-                val j = org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-                // The build number can sit in three places, depending on how the release was made: the APK name
-                // (Glimkey-v1.2.3-build-N.apk), the release text ("... (build N, abc1234)"), or an old "build-N" tag.
-                // Version names with dots (v1.2.3) are never read as the build number.
-                val body = j.optString("body")
-                url = j.optString("html_url", "$REPO/releases")
-                val assets = j.optJSONArray("assets")
-                var apkName = ""
-                if (assets != null) for (i in 0 until assets.length()) {
-                    val a = assets.getJSONObject(i)
-                    if (a.optString("name").endsWith(".apk", ignoreCase = true)) {
-                        url = a.optString("browser_download_url", url); apk = true; apkName = a.optString("name"); break
-                    }
-                }
-                n = Regex("build-(\\d+)").find(apkName)?.groupValues?.get(1)?.toIntOrNull()
-                    ?: Regex("\\(build (\\d+)").find(body)?.groupValues?.get(1)?.toIntOrNull()
-                    ?: j.optString("tag_name").removePrefix("build-").toIntOrNull()
-                    ?: 0
-                notes = body; date = j.optString("published_at").take(10)
-                res = when { n <= 0 -> Upd.ERROR; n > mine -> Upd.AVAILABLE; else -> Upd.UP_TO_DATE }
-            } catch (_: Exception) { res = Upd.ERROR }
+                val i = UpdateCheck.latest()
+                n = i.build; url = i.url; apk = i.apk; notes = i.notes; date = i.date
+                res = if (n > mine) Upd.AVAILABLE else Upd.UP_TO_DATE
+            } catch (e: Exception) { res = Upd.ERROR; err = UpdateCheck.explain(e) }
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
-                upd = res; updBuild = n; updUrl = url; updNotes = notes; updDate = date; updIsApk = apk
+                upd = res; updBuild = n; updUrl = url; updNotes = notes; updDate = date; updIsApk = apk; updErr = err
                 if (page == Page.UPDATE) buildBody()
             }
         }.start()

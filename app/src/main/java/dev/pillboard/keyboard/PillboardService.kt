@@ -88,7 +88,12 @@ class PillboardService : InputMethodService() {
     private var funLiveKey: KeyView? = null        // the space bar that is showing live numbers
     private var funLiveAt = 0L
     private var funActive = false                  // Fun mode is on and this field may be counted (set per field, so keys only read a flag)
-    private val funRun by lazy { FunSession(this, trHandler, { funLive(it) }, { funPop(it) }) }
+    private var funNotes = false                   // Fun mode's Key notes are on for this field (set per field, like funActive)
+    private var funAhead = false                   // the live label is tinted: you are ahead of your best wpm
+    private val funRun by lazy {
+        FunSession(this, trHandler, { t, ahead -> funLive(t, ahead) }, { funPop(it) },
+            onLevel = { funLevel(it) }, onMood = { l, d -> funMood(l, d) }, onSaved = { funSaved() })
+    }
     private var hintBubble: HintBubble? = null
     private var loupe: CursorLoupe? = null
     private var navInset = 0
@@ -2388,6 +2393,7 @@ class PillboardService : InputMethodService() {
     private fun refreshFun() {
         val was = funActive
         funActive = FunMode.on(this) && suggestionsAllowed()
+        funNotes = funActive && Prefs.bool(this, FunMode.NOTES, false) && Prefs.bool(this, FunMode.SOUND, true)
         if (was && !funActive) funRun.cancel()
         if (funActive && !was) {
             val app = applicationContext
@@ -2396,6 +2402,9 @@ class PillboardService : InputMethodService() {
     }
 
     private fun funKey() { if (funActive) funRun.key() }
+
+    /** Key notes: one step of the pentatonic ladder for the key just pressed. Called first on the key path, before anything slow. */
+    private fun funNote(s: String) { if (funNotes) FunSound.note(this, FunMode.noteStep(s)) }
 
     private val funRestore = Runnable { if (!funRun.active) funSpace?.morphLabel("space") }
 
@@ -2412,17 +2421,49 @@ class PillboardService : InputMethodService() {
         }
     }
 
-    /** The space bar's text while a run is going (null: back to "space"). The first one Blur Replaces, the rest only change the text. */
-    private fun funLive(text: String?) {
+    /** The space bar's text while a run is going (null: back to "space"). The first one Blur Replaces, the rest only change the text. [ahead]: tinted while you are past your best wpm. */
+    private fun funLive(text: String?, ahead: Boolean) {
         val k = funSpace ?: return
         if (text == null) {
             if (funLiveKey === k) k.morphLabel("space")
             funLiveKey = null
+            funAhead = false
+            k.setLiveInk(0)
             return
         }
         trHandler.removeCallbacks(funRestore)
         if (funLiveKey !== k) { funLiveKey = k; funLiveAt = SystemClock.uptimeMillis(); k.morphLabel(text) }
         else if (SystemClock.uptimeMillis() - funLiveAt > 480L) k.setLabel(text)      // not while the first Blur Replace is still running
+        if (ahead != funAhead) { funAhead = ahead; k.setLiveInk(if (ahead) funAheadInk() else 0) }
+    }
+
+    /** Green for "ahead of your best": light on a dark key, deep on a light one, so it reads on every theme. */
+    private fun funAheadInk(): Int =
+        if (androidx.core.graphics.ColorUtils.calculateLuminance(tokens.special) < 0.5) 0xFF5EE6A0.toInt() else 0xFF0E8F52.toInt()
+
+    /** The level or the blink changed: the glow, tremble, embers and blink on the space bar (all 0 / false: back to plain). */
+    private fun funMood(level: Int, danger: Boolean) {
+        val fx = funFx ?: return
+        val sp = funSpace
+        if (sp == null || !sp.isAttachedToWindow || sp.width == 0) { fx.stopLive(); return }
+        fx.mood(sp, sp.bodyInsetX, sp.bodyInsetY, level, danger, !animationsOn(this))
+    }
+
+    /** A new streak level: a flash and a ring on the space bar (the higher note is played by the session). */
+    private fun funLevel(level: Int) {
+        val fx = funFx ?: return
+        val sp = funSpace ?: return
+        if (!sp.isAttachedToWindow || sp.width == 0) return
+        fx.levelUp(sp, sp.bodyInsetX, sp.bodyInsetY, level)
+    }
+
+    /** You carried on while the bar was blinking: the run is safe. A mint ring, a small SAVED and two quick notes up. */
+    private fun funSaved() {
+        val fx = funFx ?: return
+        val sp = funSpace ?: return
+        if (!sp.isAttachedToWindow || sp.width == 0) return
+        fx.saved(sp, sp.bodyInsetX, sp.bodyInsetY)
+        FunSound.play(this, FunSound.Cue.ON, 1.25f, 0.8f)
     }
 
     /** The run ended: the space bar pops. Its body takes a punch and settles; nothing of it is lost. */
@@ -3325,6 +3366,7 @@ class PillboardService : InputMethodService() {
 
     private fun type(s: String) {
         if (emojiSearch) { query.append(s.lowercase()); updateSearchBar(); return }
+        funNote(s)
         ownEditAt = SystemClock.uptimeMillis()
         lastFix = null
         lineBuf.append(s)
@@ -3358,6 +3400,7 @@ class PillboardService : InputMethodService() {
     private fun space() {
         if (emojiSearch) { if (query.isNotEmpty() && query.last() != ' ') query.append(' '); updateSearchBar(); return }
         val ic = currentInputConnection ?: return
+        funNote(" ")
         ownEditAt = SystemClock.uptimeMillis()
         val before120 = ic.getTextBeforeCursor(120, 0)      // the one read of the text before the caret: context, stats and double-space all use it
         val c = Suggestions.context(before120 ?: "")

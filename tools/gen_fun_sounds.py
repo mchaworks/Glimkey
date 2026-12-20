@@ -127,3 +127,9 @@ for i, n in enumerate([A5, D6, F6s]):
 place(buf, bell(hz(A6), 0.8, gain=0.5, tau=0.2), 0.24)
 place(buf, air(0.3, lo=6500.0, gain=0.10, tau=0.1), 0.24)
 save("best", finish(buf))
+
+# note: one soft pluck for Key notes (every key plays one step of a D major pentatonic ladder). It is B4 here and the
+# app plays it at 0.6x to 2x speed to reach D4 up to B5, so it is short and plain: no thump, no air.
+buf = np.zeros(int(SR * 0.32))
+place(buf, bell(hz(B4), 0.3, gain=0.8, tau=0.07), 0.0)
+save("note", finish(buf, 0.8))
