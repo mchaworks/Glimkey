@@ -560,6 +560,9 @@ class KeyView(
     private var hintShown = false         // the bubble is up and the key's own glyph is dimmed
     private var hitX = 0
     private var hitY = 0
+    /** How far the visible body sits in from the view's edge (the touch inset), for overlays that follow the key's shape. */
+    internal val bodyInsetX: Int get() = hitX
+    internal val bodyInsetY: Int get() = hitY
     private val hintPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = android.graphics.Paint.Align.RIGHT
         textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 10f, Resources.getSystem().displayMetrics)

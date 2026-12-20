@@ -65,6 +65,7 @@ Everything under Settings › Extras is off by default, so the keyboard stays cl
 - **Snippets:** type a shortcut such as `;mail` and a space to insert your saved text
 - **Calculator:** a strip button panel built like Text editing; Insert types the result. Sci opens a function block (trig, logs, powers, π, e, factorials, brackets, DEG/RAD) with a live result above the keys
 - **Weekly recap:** your week in typing against last week, with 12 achievements and a Share button. Counts only, never your text
+- **Fun mode:** a sparkle on the strip button. Switch it on and the space bar shows your wpm and streak live, then pops when you stop typing (rings, sparks, a result badge, a short bright sound). Counts only, never your text
 - **Extra letters:** Turkish (ş ğ ı) and Polish (ą ć ę ł ń ś ź ż) letters on long-press
 
 ## Install
@@ -99,6 +100,7 @@ app/src/main/java/dev/pillboard/keyboard/
 ├── GlassSurface.kt            shell and blur
 ├── TapFx.kt                   tap and back effects
 ├── SuggestCore.kt, ...        suggestions, lexicon and learning
+├── Fun.kt                     Fun mode: streak, pop, sounds
 ├── Settings*.kt               the settings app
 └── TypingSound.kt, Haptics.kt
 app/src/main/assets/           dictionaries (dict/) and sound packs (sounds/)
@@ -127,7 +129,7 @@ Glimkey is vibe coded with [Claude](https://claude.ai). The ideas, themes and fe
 Released under the [MIT License](LICENSE).
 
 - **Font:** [Google Sans Rounded](https://github.com/tiwa244/Google-Sans-Rounded), SIL OFL 1.1 (see `licenses/`).
-- **Sounds:** the Clay, Pixel, LCD, Glass, Paper, Terminal and Mechanical packs are generated in-house. The iOS-style and Thock packs are third-party audio for personal use only. Read `app/src/main/assets/sounds/README.txt` before redistributing builds.
+- **Sounds:** the Clay, Pixel, LCD, Glass, Paper, Terminal and Mechanical packs, and the Fun mode and Typing Wrapped cues, are generated in-house. The iOS-style and Thock packs are third-party audio for personal use only. Read `app/src/main/assets/sounds/README.txt` before redistributing builds.
 
 <br>
 

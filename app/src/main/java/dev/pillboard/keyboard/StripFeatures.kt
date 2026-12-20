@@ -9,6 +9,7 @@ internal enum class StripFeature(val id: String, val label: String, val icon: In
     NOTES("notes", "Notes", R.drawable.ic_notes),
     TEXT_EDIT("text_edit", "Text editing", R.drawable.ic_text_edit),
     CALC("calc", "Calculator", R.drawable.ic_calculator),
+    FUN("fun", "Fun mode", R.drawable.ic_fun),
     EMOJI("emoji", "Emoji", R.drawable.ic_emoji),
     REPEAT("repeat", "Repeat last line", R.drawable.ic_redo),
     SETTINGS("settings", "Settings", R.drawable.ic_settings);
@@ -20,6 +21,7 @@ internal enum class StripFeature(val id: String, val label: String, val icon: In
                 (it != TRANSLATE || Prefs.bool(c, "translate", false)) &&
                 (it != REPEAT || Prefs.bool(c, "repeat_last", false)) &&
                 (it != CALC || Prefs.bool(c, "calc", false)) &&
+                (it != FUN || FunMode.enabled(c)) &&
                 (it != EMOJI || (Prefs.bool(c, "emoji", true) && Prefs.str(c, "emoji_pos", "capsule") == "capsule"))
             }
 
@@ -29,3 +31,6 @@ internal enum class StripFeature(val id: String, val label: String, val icon: In
         }
     }
 }
+
+/** The icon the button shows now: Fun mode has one for off and one for on, every other feature has a single icon. */
+internal fun StripFeature.iconNow(c: Context): Int = if (this == StripFeature.FUN) FunMode.icon(c) else icon

@@ -83,6 +83,12 @@ class PillboardService : InputMethodService() {
     private var preview: KeyPreview? = null
     private var tapFx: TapFxView? = null
     private var tapFxBack: TapFxBackView? = null
+    private var funFx: FunFxView? = null           // Fun mode: the pop over the space bar
+    private var funSpace: KeyView? = null          // the space bar now on screen
+    private var funLiveKey: KeyView? = null        // the space bar that is showing live numbers
+    private var funLiveAt = 0L
+    private var funActive = false                  // Fun mode is on and this field may be counted (set per field, so keys only read a flag)
+    private val funRun by lazy { FunSession(this, trHandler, { funLive(it) }, { funPop(it) }) }
     private var hintBubble: HintBubble? = null
     private var loupe: CursorLoupe? = null
     private var navInset = 0
@@ -191,6 +197,9 @@ class PillboardService : InputMethodService() {
         preview = KeyPreview(themed, tokens)
         val fx = TapFxView(themed, tokens).also { tapFx = it }
         val fxBack = TapFxBackView(themed, tokens).also { tapFxBack = it }
+        funSpace = null; funLiveKey = null
+        if (funActive) funRun.cancel()
+        val funView = FunFxView(themed, tokens).also { funFx = it }
         hintBubble?.dismiss(immediate = true)
         hintBubble = HintBubble(themed, tokens)
         loupe?.dismiss(immediate = true)
@@ -213,6 +222,7 @@ class PillboardService : InputMethodService() {
             addView(fxBack, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))    // back effects: under the key rows, on the shell
             addView(r, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM).apply { topMargin = capTop })
             addView(fx, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))      // tap effects: above the keys, never touchable
+            addView(funView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) // Fun mode's pop: the same, on top of them
         }
         host = h
         refraction = ShellRefraction(r, tokens.containerRadius, squareBottom = true)
@@ -309,6 +319,7 @@ class PillboardService : InputMethodService() {
         val fieldKey = if (info == null) 0 else (info.inputType * 31 + info.imeOptions) * 31 + (info.packageName?.hashCode() ?: 0)
         val sameField = restarting && !rebuild && fieldKey == lastFieldKey && root != null && host?.isAttachedToWindow == true
         lastFieldKey = fieldKey
+        refreshFun()
         if (sameField) {
             forceBlur()      // the system may have dropped the window blur while the keyboard stayed: re-assert it (a translucent shell with no blur under it is see-through)
             val prevShift = shift
@@ -362,6 +373,7 @@ class PillboardService : InputMethodService() {
         loupe?.dismiss(immediate = true)
         emojiGrid?.dismissTones()
         stopTranslateState()
+        if (funActive) funRun.cancel()
         Suggestions.save()
         super.onFinishInputView(finishingInput)
         TypingStats.flush(this)
@@ -419,6 +431,7 @@ class PillboardService : InputMethodService() {
         hintBubble?.dismiss(immediate = true); hintBubble = null
         trExec.shutdownNow()
         TypingSound.release()
+        FunSound.release()
         Suggestions.save()
         super.onDestroy()
     }
@@ -649,6 +662,7 @@ class PillboardService : InputMethodService() {
             }
             if (emojiBeside && gb) key("Emoji", keyH, 0.85f, KeyStyle.SPECIAL, icon = R.drawable.ic_emoji) { setEmoji(true) }
             key("space", keyH, if (emojiBeside) 3.6f else 4.45f, KeyStyle.SPECIAL) { space() }.also { sp ->
+                funSpace = sp
                 if (Prefs.bool(this@PillboardService, "spaceslide", true)) {
                     sp.onSlide = { n -> moveCursor(n) }
                     sp.onSlideState = { on ->
@@ -2366,12 +2380,77 @@ class PillboardService : InputMethodService() {
         }
     }
 
+    // ---- Fun mode ----
+    // Strip button: on / off. While on, each key adds one to a streak, the space bar shows wpm and streak, and when the
+    // typing stops the space bar pops (rings, sparks, a badge with the result, a short sound). See Fun.kt.
+
+    /** Per field: Fun mode is on and the field is a normal text field (never a password). Keys only read this flag. */
+    private fun refreshFun() {
+        val was = funActive
+        funActive = FunMode.on(this) && suggestionsAllowed()
+        if (was && !funActive) funRun.cancel()
+        if (funActive && !was) {
+            val app = applicationContext
+            Thread { FunSound.warm(app) }.apply { isDaemon = true }.start()
+        }
+    }
+
+    private fun funKey() { if (funActive) funRun.key() }
+
+    private val funRestore = Runnable { if (!funRun.active) funSpace?.morphLabel("space") }
+
+    /** The strip button: the icon swaps, the space bar says so for a moment and a short sound confirms. */
+    private fun toggleFun() {
+        val on = !Prefs.bool(this, FunMode.ON, false)
+        Prefs.setBool(this, FunMode.ON, on)
+        refreshFun()
+        stripIcon?.set(StripFeature.FUN.iconNow(this), BlurDir.UP)
+        FunSound.play(this, if (on) FunSound.Cue.ON else FunSound.Cue.OFF)
+        funSpace?.let { k ->
+            k.morphLabel(if (on) "fun mode on" else "fun mode off")
+            trHandler.removeCallbacks(funRestore); trHandler.postDelayed(funRestore, 1300L)
+        }
+    }
+
+    /** The space bar's text while a run is going (null: back to "space"). The first one Blur Replaces, the rest only change the text. */
+    private fun funLive(text: String?) {
+        val k = funSpace ?: return
+        if (text == null) {
+            if (funLiveKey === k) k.morphLabel("space")
+            funLiveKey = null
+            return
+        }
+        trHandler.removeCallbacks(funRestore)
+        if (funLiveKey !== k) { funLiveKey = k; funLiveAt = SystemClock.uptimeMillis(); k.morphLabel(text) }
+        else if (SystemClock.uptimeMillis() - funLiveAt > 480L) k.setLabel(text)      // not while the first Blur Replace is still running
+    }
+
+    /** The run ended: the space bar pops. Its body takes a punch and settles; nothing of it is lost. */
+    private fun funPop(r: FunResult) {
+        val fx = funFx ?: return
+        val sp = funSpace ?: return
+        if (!sp.isAttachedToWindow || sp.width == 0) return
+        FunSound.play(this, when { r.best -> FunSound.Cue.BEST; r.big -> FunSound.Cue.BIG; else -> FunSound.Cue.POP })
+        fx.pop(sp, sp.bodyInsetX, sp.bodyInsetY, r, Prefs.str(this, FunMode.COLOR, "mix") == "mix")
+        sp.keyHaptic(android.view.HapticFeedbackConstants.LONG_PRESS)
+        if (animationsOn(this)) {
+            sp.animate().cancel()
+            sp.animate().scaleX(1.05f).scaleY(1.16f).setDuration(70L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .withEndAction {
+                    sp.animate().scaleX(1f).scaleY(1f).setDuration(420L)
+                        .setInterpolator(android.view.animation.OvershootInterpolator(3.2f)).start()
+                }.start()
+        }
+    }
+
     private fun runFeature(f: StripFeature) = when (f) {
         StripFeature.TRANSLATE -> startTranslate()
         StripFeature.CLIPBOARD -> openPanel(Panel.CLIPBOARD)
         StripFeature.NOTES -> openPanel(Panel.NOTES)
         StripFeature.TEXT_EDIT -> openPanel(Panel.EDIT)
         StripFeature.CALC -> { calcExpr.setLength(0); calcDone = false; calcPrev = ""; openPanel(Panel.CALC) }
+        StripFeature.FUN -> toggleFun()
         StripFeature.EMOJI -> setEmoji(true)
         StripFeature.REPEAT -> repeatLast()
         StripFeature.SETTINGS -> openApp()
@@ -2379,7 +2458,7 @@ class PillboardService : InputMethodService() {
 
     private fun setFeature(f: StripFeature, dir: BlurDir, animate: Boolean = true) {
         Prefs.setStr(this, "strip_feature", f.id)
-        stripIcon?.set(f.icon, dir, animate)
+        stripIcon?.set(f.iconNow(this), dir, animate)
         stripIcon?.contentDescription = f.label
     }
 
@@ -2463,7 +2542,7 @@ class PillboardService : InputMethodService() {
         trHandler.removeCallbacks(menuAutoClose)
         stopMenuMorph()
         menuIcons.forEachIndexed { i, v -> v.fadeOut(delay = i * 20L, dir = BlurDir.RIGHT) }
-        if (menuPage == 1) menuActive?.set(StripFeature.current(this).icon, BlurDir.RIGHT)   // the button's own icon again
+        if (menuPage == 1) menuActive?.set(StripFeature.current(this).iconNow(this), BlurDir.RIGHT)   // the button's own icon again
         val start = RoundRectState().also { it.lerp(from, to, menuF.coerceIn(0f, 1f)) }
         val startF = menuF.coerceIn(0f, 1f)
         val bg = layer.background
@@ -2522,10 +2601,10 @@ class PillboardService : InputMethodService() {
         }
 
         // page 1: "+", the other features, the active one over the button. Page 2 (behind the "+"): quick tools.
-        val active = cell(cur.icon, cur.label) { if (menuPage == 1) goMenuPage(0, cur) else dismissMenu(true) }
+        val active = cell(cur.iconNow(this), cur.label) { if (menuPage == 1) goMenuPage(0, cur) else dismissMenu(true) }
         val plus = cell(R.drawable.ic_add, "More tools") { goMenuPage(1, cur) }
         val restCells = rotated.drop(1).reversed().map { f ->
-            cell(f.icon, f.label) { setFeature(f, BlurDir.UP, animate = false); active.set(f.icon, BlurDir.UP); dismissMenu(true) }
+            cell(f.iconNow(this), f.label) { setFeature(f, BlurDir.UP, animate = false); active.set(f.iconNow(this), BlurDir.UP); dismissMenu(true) }
         }
         val tools = ArrayList<BlurIconView>()
         tools += cell(R.drawable.ic_select_all, "Select all") { capsuleEdit(android.R.id.selectAll) }
@@ -2595,7 +2674,7 @@ class PillboardService : InputMethodService() {
         capGroups[p].visibility = View.VISIBLE
         capIcons[p].forEachIndexed { i, v -> v.fadeIn(delay = 60L + i * 40L, dir = dir) }
         menuIcons = capIcons[p]
-        menuActive?.set(if (p == 1) R.drawable.ic_arrow_back else cur.icon, dir)
+        menuActive?.set(if (p == 1) R.drawable.ic_arrow_back else cur.iconNow(this), dir)
         menuActive?.contentDescription = if (p == 1) "Back" else cur.label
         trHandler.removeCallbacks(menuAutoClose)
         trHandler.postDelayed(menuAutoClose, 8000)
@@ -2690,7 +2769,7 @@ class PillboardService : InputMethodService() {
     private fun emojiBottomRow(keyH: Int) = rowOf {
         pageKey = key("ABC", keyH, 1.35f, KeyStyle.SPECIAL) { setEmoji(false) }
         key("Search emoji", keyH, 1f, KeyStyle.SPECIAL, icon = R.drawable.ic_search) { startEmojiSearch() }
-        key("space", keyH, 3.6f, KeyStyle.SPECIAL) { space() }
+        key("space", keyH, 3.6f, KeyStyle.SPECIAL) { space() }.also { funSpace = it }
         key("Backspace", keyH, 1.5f, KeyStyle.SPECIAL, repeat = true, icon = R.drawable.ic_backspace) { backspace() }
         key(actionName(), keyH, 1.5f, KeyStyle.ACCENT) { enter() }
     }
@@ -3010,7 +3089,7 @@ class PillboardService : InputMethodService() {
                 LinearLayout.LayoutParams(1.dp, 14.dp).apply { gravity = Gravity.CENTER_VERTICAL })
             val f = StripFeature.current(this@PillboardService)
             val icon = BlurIconView(themed, tokens.keyText).apply {
-                set(f.icon, animate = false)
+                set(f.iconNow(this@PillboardService), animate = false)
                 contentDescription = f.label
                 background = tokens.stripItemBackground()
                 setOnClickListener { runFeature(StripFeature.current(this@PillboardService)) }
@@ -3255,6 +3334,7 @@ class PillboardService : InputMethodService() {
         if (statsOn()) TypingStats.key(this, s)
         currentInputConnection?.commitText(s, 1)
         afterEdit(letterTyped = s.length == 1 && s[0].isLetterOrDigit())
+        funKey()
     }
 
     private fun backspace() {
@@ -3286,6 +3366,7 @@ class PillboardService : InputMethodService() {
             if (before120?.lastOrNull()?.isLetterOrDigit() == true) TypingStats.word(this)
             TypingStats.key(this, " ")
         }
+        funKey()
         if (!mid && Snippets.enabled(this) && rewriteAllowed() && snippetExpand(ic)) { afterEdit(); return }
         if (!mid && Prefs.bool(this, "autocorrect", true) && rewriteAllowed() && autoCorrect(ic, c)) { afterEdit(); return }
         if (!mid) learnWord(c)

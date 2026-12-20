@@ -178,6 +178,25 @@ class SettingsActivity : Activity() {
             Item(Page.EXTRAS, "Calculator", "calculator math calc strip button panel", group = "Calculator") {
                 ui.toggle("Calculator", "Adds a calculator (with a scientific mode) to the strip button. Hold or swipe the button to switch to it.", "calc", false) { renderBody() }
             },
+            Item(Page.EXTRAS, "Fun mode", "fun mode game streak wpm speed typing space bar pop explosion party sparkle", group = "Fun mode") {
+                ui.toggle("Fun mode", "Adds a sparkle button to the strip. Tap it to switch the game on: the space bar shows your speed (wpm) and your streak while you type, then pops when you stop. Counts only, never your text.", FunMode.PREF, false) { renderBody() }
+            },
+            Item(Page.EXTRAS, "Fun mode sound", "fun mode sound pop bell chime volume", group = "Fun mode", visible = { FunMode.enabled(this) }) {
+                ui.toggle("Sound", "A short bright sound when the space bar pops, and a soft note every ten keys of a streak. Silent mode mutes it.", FunMode.SOUND, true) { if (it) FunSound.preview(this) }
+            },
+            Item(Page.EXTRAS, "Live numbers", "fun mode live numbers wpm streak space bar show", group = "Fun mode", visible = { FunMode.enabled(this) }) {
+                ui.toggle("Live numbers", "Show wpm and streak on the space bar while you type. Off: you only see the pop at the end.", FunMode.LIVE, true)
+            },
+            Item(Page.EXTRAS, "Pop after", "fun mode pop delay stop typing idle quick relaxed", group = "Fun mode", visible = { FunMode.enabled(this) }) {
+                ui.segmentRow("Pop after", FunMode.IDLE, "1200", listOf("800" to "Quick", "1200" to "Normal", "2000" to "Relaxed")) { }
+            },
+            Item(Page.EXTRAS, "Burst colors", "fun mode burst colors colours theme colorful", group = "Fun mode", visible = { FunMode.enabled(this) }) {
+                ui.segmentRow("Burst colors", FunMode.COLOR, "mix", listOf("mix" to "Colorful", "accent" to "Theme")) { }
+            },
+            Item(Page.EXTRAS, "Your best", "fun mode best record wpm streak", group = "Fun mode", visible = { FunMode.enabled(this) }) {
+                val w = Prefs.int(this, FunMode.BEST_WPM, 0); val s = Prefs.int(this, FunMode.BEST_STREAK, 0)
+                ui.value("Your best", if (w == 0 && s == 0) "Not yet" else "$w wpm \u00B7 \u00D7$s", "Runs of 15 keys or more count") { }
+            },
             Item(Page.EXTRAS, "Turkish letters", "turkish ş ğ ı long press hold alternate extra letters accents", group = "Extra letters") {
                 ui.toggle("Turkish letters", "ş, ğ and ı when you hold S, G and I", "alts_tr", false)
             },
@@ -1686,7 +1705,7 @@ class SettingsActivity : Activity() {
             Page.TYPING to listOf("suggest", "learn", TypingStats.PREF, "autocap", "keepcaps", "dblspace", "autocorrect", "spaceslide", "cursorloupe",
                 "longpress_ms", "repeat_delay", "repeat_ms", "repeat_last"),
             Page.TRANSLATE to listOf("translate", "tr_provider", "tr_target", "tr_url", "tr_key"),
-            Page.EXTRAS to listOf(Snippets.PREF, "calc", "alts_tr", "alts_pl"),
+            Page.EXTRAS to listOf(Snippets.PREF, "calc", "alts_tr", "alts_pl") + FunMode.KEYS,
             Page.LAYOUT to listOf("layout_style", "fieldaware", "numrow", "keyhint", "emoji", "emoji_pos", "onehand", "bottom_pad", "strip_feature"),
             Page.FEEDBACK to listOf("haptic", "haptic_strength", "haptic_style", "haptic_engine", "haptic_keytype", "haptic_adaptive", "haptic_release",
                 "haptic_slide", "sound", "sound_style", "sound_vol", WrappedSound.PREF),
@@ -1803,7 +1822,7 @@ class SettingsActivity : Activity() {
                 }
                 // the strip button, showing the feature it currently carries
                 addView(ImageView(context).apply {
-                    setImageResource(StripFeature.current(this@SettingsActivity).icon)
+                    setImageResource(StripFeature.current(this@SettingsActivity).iconNow(this@SettingsActivity))
                     imageTintList = ColorStateList.valueOf(t.keyText); alpha = 0.85f
                     if (real) setPadding(12.dp, 10.dp, 12.dp, 10.dp) else setPadding(7.dp, 7.dp, 7.dp, 7.dp)
                 }, LinearLayout.LayoutParams(if (real) 46.dp else 32.dp, -1))

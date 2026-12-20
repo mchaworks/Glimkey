@@ -5,6 +5,15 @@ object Changelog {
     class Entry(val title: String, val notes: List<String>)
 
     val entries = listOf(
+        Entry("Fun mode", listOf(
+            "New strip button: Fun mode (a sparkle). Turn it on under Settings > Extras > Fun mode, then hold or swipe the strip button to pick it. Tap it to switch the game on or off",
+            "While it is on, the space bar shows your speed and your streak as you type (one key = one step). The numbers appear after three keys",
+            "When you stop typing, the space bar pops: a ring runs out of its edge, streaks and sparks fly off it, and a badge with your wpm and streak rises over it. The bar itself stays whole",
+            "A short, bright sound plays with the pop, a bigger one for long or fast runs and a record, and a soft note every ten keys of a streak",
+            "Runs shorter than 8 keys end quietly. Beat your best (runs of 15 keys or more) and the badge says NEW BEST",
+            "Extras > Fun mode: sound, live numbers on the space bar, how long a pause before it pops (Quick, Normal, Relaxed), colorful or theme-colored burst, and your best run",
+            "Counts only, never your text. It does not run in password fields",
+        )),
         Entry("Scientific calculator", listOf(
             "Calculator: tap Sci and a block of functions grows out of the pad on its left (2nd, π, e, sin, cos, tan, ln, log, √, xʸ, ( ), x!, 1/x, ±, Ans). The pad narrows with it, the keys arrive with Blur Replace, and the panel keeps its height",
             "The top bar now shows your sum small and grey with the live result under it, so you see the answer before you press =",
