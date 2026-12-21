@@ -31,16 +31,14 @@ internal class AiFx {
         }
     }
 
-    /** Three dots, blue to violet, rising one after another. */
-    class Dots(c: android.content.Context) : View(c) {
+    /** Three dots in the theme's accent, rising one after another. */
+    class Dots(c: android.content.Context, color: Int) : View(c) {
         var phase = 0f
-        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val colors = intArrayOf(0xFF8FB0FF.toInt(), 0xFFA9A5FF.toInt(), 0xFFC99BFF.toInt())
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
         override fun onDraw(c: Canvas) {
             val r = height / 4f
             for (i in 0..2) {
                 val up = maxOf(0f, kotlin.math.sin((phase - i * 0.15f) * 2 * Math.PI.toFloat()))
-                p.color = colors[i]
                 c.drawCircle(r + i * r * 3.5f, height - r - up * r * 1.6f, r, p)
             }
         }
@@ -75,10 +73,6 @@ internal class AiFx {
     private class Wave(c: Int) : ForegroundColorSpan(c)
 
     companion object {
-        fun accent(radius: Float) = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF8FB0FF.toInt(), 0xFFC99BFF.toInt())).apply {
-            cornerRadius = radius
-        }
-
         /** Like [soft], with a smaller bottom-right corner so the question reads as said by the person. */
         fun softBubble(color: Int, alpha: Int, radius: Float, tail: Float) = GradientDrawable().apply {
             setColor(ColorUtils.setAlphaComponent(color, alpha))

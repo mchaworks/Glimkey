@@ -5,6 +5,11 @@ object Changelog {
     class Entry(val title: String, val notes: List<String>)
 
     val entries = listOf(
+        Entry("Tidier AI panels", listOf(
+            "Grammar check and Ask AI share one look: close on the left, the title in the middle, the action on the right, in your theme's accent color",
+            "Grammar check now opens a full card over the keys, so long corrections are no longer cut to one line",
+            "Ask AI answers open inside the keyboard instead of a floating bubble. While you type a question the keys are a bit shorter, like in Translate",
+        )),
         Entry("Fun mode: levels, ranks and a race", listOf(
             "Streak levels: the space bar glows amber at 25 keys, trembles lightly in orange at 50 and catches fire in red at 100, with embers rising off it. Each level has its own color and a higher note, with a flash and a ring when you reach it. Switch it off under Extras > Fun mode > Streak levels",
             "The badge now shows a rank under your wpm and streak: Warm-up, Rolling, Turbo, Blazing or Legend. It needs both a long enough streak and enough speed, and every rank above Warm-up adds a small spark",
