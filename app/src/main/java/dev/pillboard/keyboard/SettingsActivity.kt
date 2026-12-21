@@ -826,6 +826,7 @@ class SettingsActivity : Activity() {
                 LinearLayout.LayoutParams(-1, 48.dp).apply { topMargin = 14.dp })
         }
         body.addView(ui.section("Your key"))
+        AiConfig.model(this) // swaps out a retired model before the row reads it
         val rows = arrayListOf(
             ui.value("API key", if (key.isEmpty()) "Not set" else "Saved \u00B7 ${AiConfig.hint(key)}") { aiKeyDialog() },
             ui.choice("Model", AiConfig.MODEL, AiConfig.DEFAULT_MODEL, AiConfig.MODELS) { },

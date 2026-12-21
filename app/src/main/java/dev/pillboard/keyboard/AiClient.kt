@@ -16,17 +16,24 @@ internal object AiConfig {
     const val ON = "ai"
     const val KEY = "ai_key"
     const val MODEL = "ai_model"
-    const val DEFAULT_MODEL = "llama-3.3-70b-versatile"
+    const val DEFAULT_MODEL = "openai/gpt-oss-120b"
     const val KEYS_URL = "https://console.groq.com/keys"
     /** Free-plan models, by id, with the label Settings shows. Groq may retire one: the error then says to pick another. */
     val MODELS = listOf(
-        "llama-3.3-70b-versatile" to "Llama 3.3 70B · smarter",
-        "llama-3.1-8b-instant" to "Llama 3.1 8B · faster",
+        "openai/gpt-oss-120b" to "GPT-OSS 120B · smarter",
+        "openai/gpt-oss-20b" to "GPT-OSS 20B · faster",
     )
 
     fun enabled(c: Context) = Prefs.bool(c, ON, false)
     fun key(c: Context) = Prefs.str(c, KEY, "").trim()
-    fun model(c: Context) = Prefs.str(c, MODEL, DEFAULT_MODEL).ifBlank { DEFAULT_MODEL }
+    /** The saved model. A retired one is replaced and saved, so requests and Settings agree. */
+    fun model(c: Context): String {
+        val saved = Prefs.str(c, MODEL, DEFAULT_MODEL)
+        if (MODELS.any { it.first == saved }) return saved
+        val next = if (saved == "llama-3.1-8b-instant") "openai/gpt-oss-20b" else DEFAULT_MODEL
+        Prefs.setStr(c, MODEL, next)
+        return next
+    }
 
     /** The last four characters, for "Saved · …a1b2": never the key itself. */
     fun hint(k: String) = if (k.length >= 8) "\u2026" + k.takeLast(4) else "set"
@@ -71,7 +78,7 @@ internal object AiClient {
 
     /** A tiny request, to tell the person at once whether the key they pasted works. */
     @Throws(IOException::class)
-    fun test(c: Context) { complete(c, listOf(Msg("user", "Reply with OK")), 4, 0.0) }
+    fun test(c: Context) { complete(c, listOf(Msg("user", "Reply with OK")), 16, 0.0) }
 
     @Throws(IOException::class)
     private fun complete(c: Context, messages: List<Msg>, maxTokens: Int, temperature: Double): String {
@@ -80,7 +87,10 @@ internal object AiClient {
         val body = JSONObject()
             .put("model", AiConfig.model(c))
             .put("messages", JSONArray().also { a -> messages.forEach { a.put(JSONObject().put("role", it.role).put("content", it.content)) } })
-            .put("max_tokens", maxTokens)
+            // gpt-oss thinks before answering and that counts toward the limit, so leave room for it
+            .put("max_completion_tokens", maxTokens + 1024)
+            .put("reasoning_effort", "low")
+            .put("include_reasoning", false)
             .put("temperature", temperature)
         val conn = URL(URL_CHAT).openConnection() as HttpURLConnection
         try {
