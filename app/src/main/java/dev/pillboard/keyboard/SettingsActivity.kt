@@ -46,10 +46,11 @@ class SettingsActivity : Activity() {
         LOOK_GLASS("Glass & blur", "Backdrop blur, tint, key opacity, refraction, lens", R.drawable.ic_set_glass, parent = APPEARANCE),
         LOOK_KEYS("Keys", "Height, shape, spacing, popup", R.drawable.ic_set_keys, parent = APPEARANCE),
         LOOK_FX("Effects", "Tap and back effects, animation", R.drawable.ic_set_sparkle, parent = APPEARANCE),
-        LAYOUT("Layout", "Style, number row, hints, one-handed, strip button, emoji", R.drawable.ic_set_layout),
-        TRANSLATE("Translation", "Translate button, service, target language", R.drawable.ic_translate, parent = LAYOUT),
-        AI("AI", "Grammar check, Ask AI, your free Groq key", R.drawable.ic_ai_chat, parent = LAYOUT),
-        FUN("Fun mode", "Sound, live numbers, effects", R.drawable.ic_fun, parent = LAYOUT),
+        LAYOUT("Layout", "Style, number row, hints, one-handed, emoji", R.drawable.ic_set_layout),
+        STRIP("Strip button", "The button at the end of the word bar and its features", R.drawable.ic_set_sparkle),
+        TRANSLATE("Translation", "Translate button, service, target language", R.drawable.ic_translate, parent = STRIP),
+        AI("AI", "Grammar check, Ask AI, your free Groq key", R.drawable.ic_ai_chat, parent = STRIP),
+        FUN("Fun mode", "Sound, live numbers, effects", R.drawable.ic_fun, parent = STRIP),
         FEEDBACK("Feedback", "Haptics and typing sound", R.drawable.ic_set_feedback),
         ADVANCED("Advanced", "Glow, learned data, backup and restore, reset", R.drawable.ic_set_more),
         ABOUT("About", "Version, license, credits", R.drawable.ic_set_info),
@@ -326,9 +327,6 @@ class SettingsActivity : Activity() {
             },
             Item(Page.LAYOUT, "Bottom spacing", "padding gesture bar navigation thumb height lift raise space below", group = "Reach") {
                 ui.slider("Bottom spacing", -32, 32, "bottom_pad", 0, listOf("Tight" to -16, "None" to 0, "Small" to 8, "Roomy" to 20)) { refreshPreview() }
-            },
-            Item(Page.LAYOUT, "Strip button", "word bar capsule button feature translate clipboard text editing emoji settings swipe hold shortcut", group = "Strip and emoji") {
-                ui.value("Strip button", StripFeature.current(this).label, "Choose, hide and reorder its features") { stripDialog() }
             },
             Item(Page.LAYOUT, "Emoji key", "emoji smiley picker button", group = "Strip and emoji") { ui.toggle("Emoji key", "Show the emoji button", "emoji", true) { refreshPreview(); renderBody() } },
             Item(Page.LAYOUT, "Emoji key position", "emoji smiley button comma capsule widget place", group = "Strip and emoji", visible = { Prefs.bool(this, "emoji", true) && !Prefs.gboard(this) }) {
@@ -785,8 +783,8 @@ class SettingsActivity : Activity() {
     private var aiShowGuide = false // "Not yet, show me how" was tapped: the walkthrough replaces the first question
 
     /** The strip button's features: tap a name to put it on the button, tick to keep it, drag the handle to reorder. */
-    private fun stripDialog() {
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(16.dp, 8.dp, 16.dp, 0) }
+    private fun stripPage() {
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8.dp, 4.dp, 8.dp, 4.dp) }
         val off = StripFeature.hidden(this).toMutableSet()
         var main = StripFeature.current(this).id
         val names = HashMap<String, TextView>()
@@ -799,15 +797,13 @@ class SettingsActivity : Activity() {
         val order = Prefs.str(this, "strip_order", "").split(",")
         val usable = StripFeature.usable(this)
         off.addAll(StripFeature.values().filter { it !in usable }.map { it.id })
-        var open: Page? = null
-        var dialog: android.app.Dialog? = null
         for (f in StripFeature.values().sortedBy { f -> order.indexOf(f.id).let { if (it < 0) order.size + f.ordinal else it } }) {
             val row = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL; tag = f.id }
-            val check = android.widget.CheckBox(this).apply {
-                isChecked = f.id !in off; contentDescription = "Show ${f.label}"
-                setOnCheckedChangeListener { box, on ->
+            val check = PillSwitch(this, ui.primary, ui.switchOff, android.graphics.Color.WHITE, ui.onPrimary).apply {
+                setChecked(f.id !in off, false); contentDescription = "Show ${f.label}"
+                onToggle = { on ->
                     if (on) { off.remove(f.id); enableStripFeature(f) }
-                    else if (names.size - off.size <= 1) box.isChecked = true // one feature has to stay
+                    else if (names.size - off.size <= 1) setChecked(true, true) // one feature has to stay
                     else {
                         off.add(f.id)
                         if (main == f.id) main = names.keys.first { it !in off }
@@ -848,7 +844,7 @@ class SettingsActivity : Activity() {
                 }
                 true
             }
-            row.addView(check)
+            row.addView(check, LinearLayout.LayoutParams(Metrics.SWITCH_W.dp, Metrics.SWITCH_H.dp).apply { marginStart = 4.dp })
             row.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
             val settings = when (f) {
                 StripFeature.TRANSLATE -> Page.TRANSLATE
@@ -860,17 +856,15 @@ class SettingsActivity : Activity() {
                 text = "\u22EE"; textSize = 22f; setTextColor(ui.onSurface); gravity = android.view.Gravity.CENTER
                 contentDescription = "${f.label} settings"
                 visibility = if (settings == null) android.view.View.INVISIBLE else android.view.View.VISIBLE
-                setOnClickListener { open = settings; dialog?.dismiss() }
+                setOnClickListener { settings?.let { go(it) } }
             }
             row.addView(more, LinearLayout.LayoutParams(44.dp, 48.dp))
             row.addView(handle, LinearLayout.LayoutParams(48.dp, 48.dp))
             list.addView(row)
         }
         mark()
-        val d = ui.dialog("Strip button").setView(android.widget.ScrollView(this).apply { addView(list) })
-            .setPositiveButton("Done", null).show()
-        dialog = d
-        d.setOnDismissListener { refreshPreview(); open?.let { go(it) } ?: renderBody() }
+        body.addView(ui.box(listOf(list)), ui.lp())
+        body.addView(ui.note("Tap a name to put it on the button. Switch off what you do not need, drag \u2261 to reorder, \u22EE for its settings.", top = 10.dp))
     }
 
     /** Switches on what a ticked feature needs. */
@@ -1656,6 +1650,7 @@ class SettingsActivity : Activity() {
             page == Page.LOOK_BUILDER -> builderIntro()
             page == Page.UPDATE -> updatePage()
             page == Page.AI -> aiPage()
+            page == Page.STRIP -> stripPage()
             page == Page.ABOUT -> {
                 body.addView(ui.section("Project"))
                 body.addView(ui.box(listOf(aboutItem("Changelog"), aboutItem("Source code"), aboutItem("Report an issue")), inset = ui.tileInset), ui.lp())
@@ -1768,6 +1763,8 @@ class SettingsActivity : Activity() {
         body.addView(ui.section("Settings"))
         body.addView(ui.box(listOf(Page.APPEARANCE, Page.LAYOUT, Page.TYPING, Page.FEEDBACK, Page.EXTRAS)
             .map { p -> pageLink(p) }, inset = ui.tileInset), ui.lp())
+        body.addView(ui.section("Strip button"))
+        body.addView(ui.box(listOf(pageLink(Page.STRIP)), inset = ui.tileInset), ui.lp())
         tryHeader = ui.section("Try it").also { body.addView(it) }
         val (wrap, input) = ui.testField(); testInput = input
         body.addView(ui.box(listOf(wrap)), ui.lp())

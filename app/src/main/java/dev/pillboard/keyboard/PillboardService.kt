@@ -575,7 +575,9 @@ class PillboardService : InputMethodService() {
             else -> null
         }
 
-        if (grid) {
+        if (translateMode && aiFull) {
+            // the AI dock stands where the keys were
+        } else if (grid) {
             r.addView(buildEmojiGrid(keyH))
         } else if (numpad) {
             for (digits in listOf("123", "456", "789")) r.addView(rowOf { gap(1f); chars(digits, keyH); gap(1f) })
@@ -1860,6 +1862,21 @@ class PillboardService : InputMethodService() {
         aiStatus = null; aiText = null; aiScroll = null; aiAct = null
     }
 
+    /** A short fade and lift of whatever now stands at the top: the height does not move, so nothing jumps. */
+    private fun aiEnter() {
+        val v = strip ?: return
+        if (!animationsOn(this)) return
+        v.alpha = 0f; v.translationY = 10.dp.toFloat()
+        v.animate().alpha(1f).translationY(0f).setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
+    }
+
+    private fun aiSwitch(view: Boolean) {
+        aiView = view
+        aiText = null; aiQ = null; aiDots = null; aiScroll = null
+        aiFx.stop(); aiShown = if (view) aiShown else aiAnswer
+        render(); aiEnter()
+    }
+
     private fun aiBegin() { if (aiKind == 1) aiCheck() else aiShowChat() }
 
     private fun aiDark() = androidx.core.graphics.ColorUtils.calculateLuminance(tokens.key) < 0.5
@@ -1882,7 +1899,7 @@ class PillboardService : InputMethodService() {
     private fun aiResultCard(onTap: () -> Unit): android.widget.ScrollView {
         val q = TextView(themed).apply {
             textSize = 14f; setTextColor(tokens.keyText); setPadding(13.dp, 7.dp, 13.dp, 7.dp)
-            background = AiFx.soft(tokens.keyText, 0x1F, 16.dp.toFloat()); visibility = View.GONE
+            background = AiFx.softBubble(tokens.keyText, 0x1F, 16.dp.toFloat(), 5.dp.toFloat()); visibility = View.GONE
         }
         val dots = AiFx.Dots(themed).apply { visibility = View.GONE }
         val t = TextView(themed).apply {
@@ -1943,7 +1960,7 @@ class PillboardService : InputMethodService() {
     private fun aiGlyph(glyph: String, desc: String, size: Float = 16f, onClick: () -> Unit) = TextView(themed).apply {
         text = glyph; textSize = size; gravity = Gravity.CENTER
         setTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(tokens.keyText, 0xD9)); contentDescription = desc
-        background = AiFx.soft(tokens.keyText, 0x14, 17.dp.toFloat())
+        background = AiFx.soft(tokens.keyText, 0x1A, 17.dp.toFloat())
         setOnClickListener { onClick() }
     }
 
@@ -1970,6 +1987,7 @@ class PillboardService : InputMethodService() {
             addView(fix, LinearLayout.LayoutParams(MATCH_PARENT, 44.dp).apply { topMargin = 6.dp })
         }
         val dock = aiAssembleDock(content, listOf(row, card, fix))
+        content.translationY = 0f
         aiShowGrammar(animate = false)
         return dock
     }
@@ -2045,43 +2063,57 @@ class PillboardService : InputMethodService() {
 
     /** The answer on a key-coloured card on top; below it ✕, a new-chat button, the question box and Send (Insert when the box is empty and there is an answer). */
     private fun buildChatDock(): LinearLayout {
-        val dimText = androidx.core.graphics.ColorUtils.setAlphaComponent(tokens.keyText, 0xA8)
-        val buf = aiBuf ?: NoteBuffer("").also { aiBuf = it }
         val closeH = aiHolder(aiGlyph("\u2715", "Close Ask AI") { stopTranslate() })
-        val newH = aiHolder(aiGlyph("\u21BA", "New chat", 18f) { aiNewChat() })
-        val input = NoteView(themed, buf, tokens.accent).apply {
-            textSize = 15f; setPadding(18.dp, 12.dp, 8.dp, 12.dp)
-            setTextColor(tokens.keyText); setHintTextColor(dimText); hint = "Ask anything\u2026"
+        val content = LinearLayout(themed).apply { setPadding(8.dp, 0, 8.dp, 0) }
+        val parts: List<View>
+        if (aiView) {
+            val newH = aiHolder(aiGlyph("\u21BA", "New chat", 18f) { aiNewChat(); aiSwitch(false) })
+            val more = noteBtn("Ask more", primary = false) { aiSwitch(false) }
+            more.background = AiFx.soft(tokens.keyText, 0x1A, 22.dp.toFloat())
+            val insert = noteBtn("Insert", primary = true) { aiInsert() }
+            aiAccent(insert); aiAct = insert
+            val header = aiHeader("Ask AI", null, newH, closeH)
+            val card = aiResultCard { }
+            val buttons = LinearLayout(themed).apply {
+                addView(more, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { marginEnd = 8.dp })
+                addView(insert, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+            }
+            content.orientation = LinearLayout.VERTICAL
+            content.setPadding(8.dp, 8.dp, 8.dp, 8.dp)
+            content.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, 36.dp))
+            content.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = 8.dp; bottomMargin = 8.dp })
+            content.addView(buttons, LinearLayout.LayoutParams(MATCH_PARENT, 44.dp))
+            parts = listOf(header, card, buttons)
+        } else {
+            val buf = aiBuf ?: NoteBuffer("").also { aiBuf = it }
+            val input = NoteView(themed, buf, tokens.accent).apply {
+                textSize = 15f; setPadding(16.dp, 8.dp, 8.dp, 8.dp); setTextColor(tokens.keyText)
+                setHintTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(tokens.keyText, 0xA8)); hint = "Ask anything\u2026"
+            }
+            val inCard = android.widget.ScrollView(themed).apply {
+                isVerticalScrollBarEnabled = false; isFillViewport = true
+                addView(input, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }
+            val send = noteBtn("\u2191", primary = true) { aiPrimary() }
+            aiAccent(send); aiAct = send
+            val bar = LinearLayout(themed).apply {
+                background = AiFx.soft(tokens.keyText, 0x18, 20.dp.toFloat())
+                addView(inCard, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                addView(send, LinearLayout.LayoutParams(44.dp, MATCH_PARENT))
+            }
+            content.gravity = Gravity.CENTER_VERTICAL
+            content.addView(closeH, LinearLayout.LayoutParams(40.dp, MATCH_PARENT))
+            content.addView(bar, LinearLayout.LayoutParams(0, 38.dp, 1f))
+            parts = listOf(closeH, bar)
         }
-        val inCard = android.widget.ScrollView(themed).apply {
-            isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; isFillViewport = true
-            addView(input, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        }
-        val send = noteBtn("\u2191", primary = true) { aiPrimary() }
-        aiAccent(send); send.minWidth = 44.dp; send.minimumWidth = 44.dp
-        aiAct = send
-        val bar = LinearLayout(themed).apply {
-            orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false
-            background = AiFx.soft(tokens.keyText, 0x18, 24.dp.toFloat())
-            setPadding(0, 2.dp, 2.dp, 2.dp)
-            addView(inCard, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-            addView(send, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
-        }
-        val row = aiHeader("Ask AI", null, newH, closeH)
-        val card = aiResultCard { aiInsert() }
-        val content = LinearLayout(themed).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(8.dp, 6.dp, 8.dp, 4.dp)
-            addView(row, LinearLayout.LayoutParams(MATCH_PARENT, 36.dp))
-            addView(card, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = 6.dp })
-            addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, 48.dp).apply { topMargin = 6.dp })
-        }
-        val dock = aiAssembleDock(content, listOf(row, card, bar))
-        aiShowChat()
+        val dock = aiAssembleDock(content, parts)
+        content.translationY = 0f
+        if (aiView) aiShowChat() else aiUpdateAction()
         return dock
     }
 
     private fun aiShowChat() {
+        if (!aiView && (aiState == AiState.LOADING || aiState == AiState.ERROR)) { aiSwitch(true); return }
         val t = aiText ?: return
         aiFx.stop()
         t.animate().cancel(); t.translationY = 0f
@@ -2113,9 +2145,9 @@ class PillboardService : InputMethodService() {
         if (aiKind != 2) return
         val has = aiBuf?.text?.isNotBlank() == true
         val canInsert = aiState == AiState.OK && aiAnswer != null
-        val label = if (!has && canInsert) "Insert" else "\u2191"
+        val label = if (aiView || (!has && canInsert)) "Insert" else "\u2191"
         if (act.text.toString() != label) act.text = label
-        act.alpha = if (aiState == AiState.LOADING) 0.4f else if (has || canInsert) 1f else 0.4f
+        act.alpha = if (aiState == AiState.LOADING) 0.4f else if ((has && !aiView) || canInsert) 1f else 0.4f
     }
 
     private fun aiPrimary() {
@@ -2176,7 +2208,11 @@ class PillboardService : InputMethodService() {
     /** Height of the suggestion strip the dock grows out of and shrinks back into. */
     private val trStripH get() = 42.dp
     /** Shell height of the translate dock: roughly two key rows, above the full keyboard. */
-    private val trDockH get() = trDockDp.dp
+    /** The AI dock never changes the window or the keys: typing uses just the strip's room, reading covers the keys. */
+    private var aiView = false
+    private var aiSpace = 0
+    private val aiFull get() = aiKind == 1 || (aiKind == 2 && aiView)
+    private val trDockH get() = when { aiKind == 0 -> trDockDp.dp; aiFull -> aiSpace.coerceAtLeast(176.dp); else -> trStripH }
     /** Timeline of the dock and language picker morphs: the same length and curve as the label and keycap morphs, no spring, no overshoot. */
     private val trSpring = TimelineEase(BlurTextTokens.TOTAL_MS, BlurTextTokens.inEase)
     // stagger of the dock's parts when it opens (ms after the morph starts): the row left to right, then the result card
@@ -2195,6 +2231,8 @@ class PillboardService : InputMethodService() {
         val ghost = if (canAnimate && old != null) snapshot(old) else null
         val rect = if (ghost != null && old != null) android.graphics.Rect(old.left, old.top, old.right, old.bottom) else null
         val oldKey = keyHeight(false)
+        aiView = false
+        if (r != null && old != null) aiSpace = r.height - r.paddingBottom - old.top - 3.dp
         translateMode = true
         aiPrepare(ai)
         trSrcPick = "auto"; trTgtPick = null; trSwapTurns = 0
@@ -2204,7 +2242,8 @@ class PillboardService : InputMethodService() {
         val extra = (trDockH - trStripH).coerceAtLeast(0)
         render()
         if (ai == 0) requestTranslate() else aiBegin()
-        if (ghost != null && rect != null && r != null) {
+        if (ai != 0 && canAnimate) { ghost?.recycle(); aiEnter() }
+        else if (ghost != null && rect != null && r != null) {
             r.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
                 override fun onPreDraw(): Boolean {
                     r.viewTreeObserver.removeOnPreDrawListener(this)      // laid out, not yet drawn: the first frame is already the animation's first frame
@@ -2226,6 +2265,7 @@ class PillboardService : InputMethodService() {
         var bmp: android.graphics.Bitmap? = null
         var rect: android.graphics.Rect? = null
         val trKey = keyHeight()
+        val wasAi = aiKind != 0
         val animate = r != null && dock != null && dock.isLaidOut && dock.height > 0 && animationsOn(this)
         if (animate && dock != null) {
             bmp = snapshot(dock)
@@ -2238,7 +2278,7 @@ class PillboardService : InputMethodService() {
             r.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
                 override fun onPreDraw(): Boolean {
                     r.viewTreeObserver.removeOnPreDrawListener(this)
-                    if (!translateMode) playDockExit(b, rc, trKey) else b.recycle()
+                    if (wasAi) { b.recycle(); aiEnter() } else if (!translateMode) playDockExit(b, rc, trKey) else b.recycle()
                     return true
                 }
             })

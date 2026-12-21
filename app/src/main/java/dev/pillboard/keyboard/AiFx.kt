@@ -79,6 +79,12 @@ internal class AiFx {
             cornerRadius = radius
         }
 
+        /** Like [soft], with a smaller bottom-right corner so the question reads as said by the person. */
+        fun softBubble(color: Int, alpha: Int, radius: Float, tail: Float) = GradientDrawable().apply {
+            setColor(ColorUtils.setAlphaComponent(color, alpha))
+            cornerRadii = floatArrayOf(radius, radius, radius, radius, tail, tail, radius, radius)
+        }
+
         /** A faint fill of the text color, rounded: sits on any theme. */
         fun soft(color: Int, alpha: Int, radius: Float) = GradientDrawable().apply {
             setColor(ColorUtils.setAlphaComponent(color, alpha)); cornerRadius = radius

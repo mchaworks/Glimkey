@@ -106,7 +106,7 @@ class SettingsUi(private val a: Activity) {
     val hairline get() = (onSurface and 0x00FFFFFF) or (0x1A shl 24)
     val error get() = color(MR.attr.colorError, Color.RED)
     private val divider get() = (onSurface and 0x00FFFFFF) or (0x16 shl 24)
-    private val switchOff get() = ColorUtils.blendARGB(surface, onSurface, if (night) 0.24f else 0.14f)
+    val switchOff get() = ColorUtils.blendARGB(surface, onSurface, if (night) 0.24f else 0.14f)
     private val segTrack get() = ColorUtils.blendARGB(surface, onSurface, if (night) 0.12f else 0.07f)
     private val segPill get() = if (night) ColorUtils.blendARGB(surface, onSurface, 0.30f) else Color.WHITE
     private val medium: Typeface get() = ResourcesCompat.getFont(a, R.font.gsr_medium) ?: Typeface.create("sans-serif-medium", Typeface.NORMAL)
