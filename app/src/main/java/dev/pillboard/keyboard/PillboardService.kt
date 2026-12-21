@@ -1834,7 +1834,7 @@ class PillboardService : InputMethodService() {
 
     private fun aiPrepare(kind: Int) {
         aiKind = kind
-        trDockDp = if (kind == 2) 124 else 112
+        trDockDp = if (kind == 2) 176 else 172
         aiState = AiState.IDLE; aiOrig = ""; aiFixed = null; aiDiff = null; aiChanges = 0; aiMsg = ""
         aiAnswer = null; aiLastQ = ""; aiHist.clear()
         if (kind != 2) return
@@ -1847,8 +1847,12 @@ class PillboardService : InputMethodService() {
     }
 
     /** Whatever closes the dock ends the session: the questions and answers are forgotten. */
+    private val aiFx = AiFx()
+    private var aiShown: String? = null // the answer already revealed, so a redraw does not replay it
+
     private fun endAi() {
         if (aiKind == 0) return
+        aiFx.stop(); aiShown = null
         aiKind = 0
         aiConn = null
         aiBuf?.listeners?.clear(); aiBuf = null
@@ -1871,27 +1875,54 @@ class PillboardService : InputMethodService() {
         if (animate && animationsOn(this)) st.setTextBlur(label, minGapMs = BlurTextTokens.RAPID_GAP_MS) else st.text = label
     }
 
-    /** The key-coloured card under the dock's row: scrolling text, corners clipped like the translate card. Tap runs [onTap]. */
+    private var aiQ: TextView? = null
+    private var aiDots: View? = null
+
+    /** The open area of the dock: the question as a bubble, the thinking dots and the text. Tap runs [onTap]. */
     private fun aiResultCard(onTap: () -> Unit): android.widget.ScrollView {
-        val rad = Prefs.keyRadius(this).dp.toFloat()
+        val q = TextView(themed).apply {
+            textSize = 14f; setTextColor(tokens.keyText); setPadding(13.dp, 7.dp, 13.dp, 7.dp)
+            background = AiFx.soft(tokens.keyText, 0x1F, 16.dp.toFloat()); visibility = View.GONE
+        }
+        val dots = AiFx.Dots(themed).apply { visibility = View.GONE }
         val t = TextView(themed).apply {
-            textSize = 15f; setPadding(12.dp, 8.dp, 12.dp, 8.dp); setTextColor(tokens.keyText)
-            setLineSpacing(0f, 1.08f)
-            background = android.graphics.drawable.StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_pressed), android.graphics.drawable.ColorDrawable(tokens.pressed))
-                addState(intArrayOf(), android.graphics.drawable.ColorDrawable(tokens.key))
-            }
+            textSize = 16f; setTextColor(tokens.keyText); setLineSpacing(0f, 1.12f)
             setOnClickListener { onTap() }
         }
-        aiText = t
+        aiQ = q; aiDots = dots; aiText = t
+        val column = LinearLayout(themed).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(8.dp, 4.dp, 8.dp, 4.dp)
+            addView(q, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.END; bottomMargin = 10.dp })
+            addView(dots, LinearLayout.LayoutParams(36.dp, 16.dp))
+            addView(t, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
         return android.widget.ScrollView(themed).apply {
-            isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; isFillViewport = true
-            outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(v: View, outline: android.graphics.Outline) { outline.setRoundRect(0, 0, v.width, v.height, rad) }
-            }
-            clipToOutline = true
-            addView(t, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER
+            addView(column, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }.also { aiScroll = it }
+    }
+
+    /** The blue to violet pill of the dock's main action. */
+    private fun aiAccent(v: TextView) {
+        v.background = AiFx.accent(22.dp.toFloat()); v.setTextColor(0xFF15151A.toInt()); v.gravity = Gravity.CENTER
+    }
+
+    /** Spark, title, status, then the round buttons with close last. */
+    private fun aiHeader(name: String, status: View?, again: View, close: View): LinearLayout {
+        val medium = ResourcesCompat.getFont(themed, R.font.gsr_medium)
+        return LinearLayout(themed).apply {
+            orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(themed).apply {
+                text = "\u2726"; textSize = 18f; setTextColor(0xFFB7A6FF.toInt()); setPadding(8.dp, 0, 8.dp, 0)
+            })
+            addView(TextView(themed).apply {
+                text = name; textSize = 15f; setTextColor(tokens.keyText); if (medium != null) typeface = medium
+            })
+            addView(status ?: View(themed), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = 8.dp })
+            addView(again, LinearLayout.LayoutParams(40.dp, MATCH_PARENT))
+            addView(close, LinearLayout.LayoutParams(40.dp, MATCH_PARENT))
+        }
     }
 
     /** The dock's box (clips a content block of the full height, pinned to the top) and the parts the opening staggers in. */
@@ -1907,12 +1938,12 @@ class PillboardService : InputMethodService() {
         }.also { trDock = it }
     }
 
-    private fun aiHolder(v: View) = FrameLayout(themed).apply { addView(v, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+    private fun aiHolder(v: View) = FrameLayout(themed).apply { addView(v, FrameLayout.LayoutParams(34.dp, 34.dp, Gravity.CENTER)) }
     private fun aiPill(v: View) = FrameLayout(themed).apply { addView(v, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { setMargins(2.dp, 2.dp, 2.dp, 2.dp) }) }
     private fun aiGlyph(glyph: String, desc: String, size: Float = 16f, onClick: () -> Unit) = TextView(themed).apply {
         text = glyph; textSize = size; gravity = Gravity.CENTER
         setTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(tokens.keyText, 0xD9)); contentDescription = desc
-        background = tokens.stripItemBackground()
+        background = AiFx.soft(tokens.keyText, 0x14, 17.dp.toFloat())
         setOnClickListener { onClick() }
     }
 
@@ -1920,38 +1951,25 @@ class PillboardService : InputMethodService() {
 
     /** ✕, "Grammar", what it found, ↻ and Fix all on top; the text with its changes marked on the card below (tap it to fix). */
     private fun buildGrammarDock(): LinearLayout {
-        val medium = ResourcesCompat.getFont(themed, R.font.gsr_medium)
-        val dimText = androidx.core.graphics.ColorUtils.setAlphaComponent(tokens.keyText, 0xB3)
         val closeH = aiHolder(aiGlyph("\u2715", "Close grammar check") { stopTranslate() })
-        val title = TextView(themed).apply {
-            text = "Grammar"; textSize = 14.5f; gravity = Gravity.CENTER_VERTICAL; maxLines = 1
-            setPadding(8.dp, 0, 8.dp, 0); setTextColor(tokens.keyText)
-            if (medium != null) typeface = medium
-        }
-        val status = BlurTextView(themed).apply {
-            textSize = 12f; gravity = Gravity.CENTER_VERTICAL or Gravity.START; maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END; setTextColor(dimText)
-        }
         val againH = aiHolder(aiGlyph("\u21BB", "Check again", 19f) { aiCheck() })
-        val fix = noteBtn("Fix all", primary = true) { aiApply() }
-        aiStatus = status; aiAct = fix
-        val fixH = aiPill(fix)
-        val row = LinearLayout(themed).apply {
-            orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false
-            addView(closeH, LinearLayout.LayoutParams(40.dp, MATCH_PARENT))
-            addView(title, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
-            addView(status, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-            addView(againH, LinearLayout.LayoutParams(38.dp, MATCH_PARENT))
-            addView(fixH, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+        val status = BlurTextView(themed).apply {
+            textSize = 13f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            setTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(tokens.keyText, 0xA8))
         }
+        val fix = noteBtn("Fix all", primary = true) { aiApply() }
+        aiAccent(fix)
+        aiStatus = status; aiAct = fix
+        val row = aiHeader("Grammar", status, againH, closeH)
         val card = aiResultCard { aiApply() }
         val content = LinearLayout(themed).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(3.dp, 3.dp, 3.dp, 3.dp)
+            setPadding(8.dp, 6.dp, 8.dp, 4.dp)
             addView(row, LinearLayout.LayoutParams(MATCH_PARENT, 36.dp))
-            addView(card, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = 3.dp })
+            addView(card, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = 6.dp })
+            addView(fix, LinearLayout.LayoutParams(MATCH_PARENT, 44.dp).apply { topMargin = 6.dp })
         }
-        val dock = aiAssembleDock(content, listOf(closeH, title, againH, fixH, card))
+        val dock = aiAssembleDock(content, listOf(row, card, fix))
         aiShowGrammar(animate = false)
         return dock
     }
@@ -1967,6 +1985,13 @@ class PillboardService : InputMethodService() {
         t.text = body
         t.alpha = if (aiState == AiState.OK) 1f else 0.55f
         aiScroll?.scrollTo(0, 0)
+        aiFx.stop()
+        val loading = aiState == AiState.LOADING
+        aiDots?.visibility = if (loading) View.VISIBLE else View.GONE
+        if (animationsOn(this)) {
+            if (loading) aiDots?.let { aiFx.thinking(it) }
+            else if (animate) aiFx.rise(t, t.alpha)
+        }
         aiSetStatus(label, animate)
         aiAct?.alpha = if (aiState == AiState.OK && aiChanges > 0) 1f else 0.4f
     }
@@ -2020,64 +2045,65 @@ class PillboardService : InputMethodService() {
 
     /** The answer on a key-coloured card on top; below it ✕, a new-chat button, the question box and Send (Insert when the box is empty and there is an answer). */
     private fun buildChatDock(): LinearLayout {
-        val dimText = androidx.core.graphics.ColorUtils.setAlphaComponent(tokens.keyText, 0xB3)
-        val rad = Prefs.keyRadius(this).dp.toFloat()
+        val dimText = androidx.core.graphics.ColorUtils.setAlphaComponent(tokens.keyText, 0xA8)
         val buf = aiBuf ?: NoteBuffer("").also { aiBuf = it }
         val closeH = aiHolder(aiGlyph("\u2715", "Close Ask AI") { stopTranslate() })
         val newH = aiHolder(aiGlyph("\u21BA", "New chat", 18f) { aiNewChat() })
         val input = NoteView(themed, buf, tokens.accent).apply {
-            textSize = 15f; setPadding(10.dp, 7.dp, 10.dp, 7.dp)
+            textSize = 15f; setPadding(18.dp, 12.dp, 8.dp, 12.dp)
             setTextColor(tokens.keyText); setHintTextColor(dimText); hint = "Ask anything\u2026"
         }
         val inCard = android.widget.ScrollView(themed).apply {
             isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; isFillViewport = true
-            background = ColorDrawable(tokens.key)
-            outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(v: View, outline: android.graphics.Outline) { outline.setRoundRect(0, 0, v.width, v.height, rad) }
-            }
-            clipToOutline = true
             addView(input, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
-        val send = noteBtn("Send", primary = true) { aiPrimary() }
+        val send = noteBtn("\u2191", primary = true) { aiPrimary() }
+        aiAccent(send); send.minWidth = 44.dp; send.minimumWidth = 44.dp
         aiAct = send
-        val sendH = aiPill(send)
-        val row = LinearLayout(themed).apply {
+        val bar = LinearLayout(themed).apply {
             orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false
-            addView(closeH, LinearLayout.LayoutParams(40.dp, MATCH_PARENT))
-            addView(newH, LinearLayout.LayoutParams(34.dp, MATCH_PARENT))
-            addView(inCard, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { setMargins(2.dp, 2.dp, 2.dp, 2.dp) })
-            addView(sendH, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            background = AiFx.soft(tokens.keyText, 0x18, 24.dp.toFloat())
+            setPadding(0, 2.dp, 2.dp, 2.dp)
+            addView(inCard, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+            addView(send, LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
         }
+        val row = aiHeader("Ask AI", null, newH, closeH)
         val card = aiResultCard { aiInsert() }
         val content = LinearLayout(themed).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(3.dp, 3.dp, 3.dp, 3.dp)
-            addView(card, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            addView(row, LinearLayout.LayoutParams(MATCH_PARENT, 36.dp).apply { topMargin = 3.dp })
+            setPadding(8.dp, 6.dp, 8.dp, 4.dp)
+            addView(row, LinearLayout.LayoutParams(MATCH_PARENT, 36.dp))
+            addView(card, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = 6.dp })
+            addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, 48.dp).apply { topMargin = 6.dp })
         }
-        val dock = aiAssembleDock(content, listOf(card, closeH, newH, inCard, sendH))
+        val dock = aiAssembleDock(content, listOf(row, card, bar))
         aiShowChat()
         return dock
     }
 
     private fun aiShowChat() {
         val t = aiText ?: return
-        val dim = androidx.core.graphics.ColorUtils.setAlphaComponent(tokens.keyText, 0x99)
-        val sb = android.text.SpannableStringBuilder()
-        fun question(q: String) {
-            val a = sb.length
-            sb.append(q)
-            sb.setSpan(android.text.style.RelativeSizeSpan(0.84f), a, sb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            sb.setSpan(android.text.style.ForegroundColorSpan(dim), a, sb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            sb.append("\n")
+        aiFx.stop()
+        t.animate().cancel(); t.translationY = 0f
+        val asked = aiState != AiState.IDLE && aiLastQ.isNotEmpty()
+        aiQ?.text = aiLastQ
+        aiQ?.visibility = if (asked) View.VISIBLE else View.GONE
+        val loading = aiState == AiState.LOADING
+        aiDots?.visibility = if (loading) View.VISIBLE else View.GONE
+        t.visibility = if (loading) View.GONE else View.VISIBLE
+        val body = when (aiState) {
+            AiState.IDLE -> "Ask me anything. Enter sends."
+            AiState.LOADING -> ""
+            AiState.OK -> aiAnswer.orEmpty()
+            AiState.ERROR -> aiMsg
         }
-        when (aiState) {
-            AiState.IDLE -> { sb.append("Ask me anything. Enter sends."); t.alpha = 0.55f }
-            AiState.LOADING -> { question(aiLastQ); sb.append("Thinking\u2026"); t.alpha = 0.6f }
-            AiState.OK -> { question(aiLastQ); sb.append(aiAnswer.orEmpty()); t.alpha = 1f }
-            AiState.ERROR -> { if (aiLastQ.isNotEmpty()) question(aiLastQ); sb.append(aiMsg); t.alpha = 0.75f }
+        t.alpha = if (aiState == AiState.OK) 1f else 0.65f
+        t.text = body
+        if (loading) aiShown = null
+        if (animationsOn(this)) {
+            if (loading) aiDots?.let { aiFx.thinking(it) }
+            else if (aiState == AiState.OK && body != aiShown) { aiShown = body; aiFx.type(t, body, 0, tokens.keyText) }
         }
-        t.text = sb
         aiScroll?.post { aiScroll?.scrollTo(0, 0) }
         aiUpdateAction()
     }
@@ -2087,7 +2113,7 @@ class PillboardService : InputMethodService() {
         if (aiKind != 2) return
         val has = aiBuf?.text?.isNotBlank() == true
         val canInsert = aiState == AiState.OK && aiAnswer != null
-        val label = if (!has && canInsert) "Insert" else "Send"
+        val label = if (!has && canInsert) "Insert" else "\u2191"
         if (act.text.toString() != label) act.text = label
         act.alpha = if (aiState == AiState.LOADING) 0.4f else if (has || canInsert) 1f else 0.4f
     }

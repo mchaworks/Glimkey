@@ -18,8 +18,19 @@ internal enum class StripFeature(val id: String, val label: String, val icon: In
 
     companion object {
         /** Features usable right now (Translate only when it is switched on in Settings). Order = swipe order. */
-        fun available(c: Context): List<StripFeature> =
-            values().filter {
+        fun available(c: Context): List<StripFeature> {
+            val all = usable(c)
+            val off = hidden(c)
+            return all.filter { it.id !in off }.ifEmpty { all }
+        }
+
+        /** Ids the person switched off in Settings > Layout > Strip button. */
+        fun hidden(c: Context): Set<String> = Prefs.str(c, "strip_off", "").split(",").filter { it.isNotEmpty() }.toSet()
+
+        /** Everything that could be on the button right now, in the person's own order. */
+        fun usable(c: Context): List<StripFeature> {
+            val order = Prefs.str(c, "strip_order", "").split(",")
+            return values().sortedBy { f -> order.indexOf(f.id).let { if (it < 0) order.size + f.ordinal else it } }.filter {
                 (it != TRANSLATE || Prefs.bool(c, "translate", false)) &&
                 ((it != GRAMMAR && it != ASK_AI) || AiConfig.enabled(c)) &&
                 (it != REPEAT || Prefs.bool(c, "repeat_last", false)) &&
@@ -27,6 +38,7 @@ internal enum class StripFeature(val id: String, val label: String, val icon: In
                 (it != FUN || FunMode.enabled(c)) &&
                 (it != EMOJI || (Prefs.bool(c, "emoji", true) && Prefs.str(c, "emoji_pos", "capsule") == "capsule"))
             }
+        }
 
         fun current(c: Context): StripFeature {
             val l = available(c)

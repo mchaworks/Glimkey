@@ -38,9 +38,10 @@ class SettingsActivity : Activity() {
     private enum class Page(val label: String, val sub: String, val icon: Int = 0, val parent: Page? = null) {
         HOME("Glimkey", ""),
         TYPING("Typing", "Suggestions, auto-correction, cursor, key timing, stats", R.drawable.ic_set_typing),
-        TRANSLATE("Translation", "Translate button, service, target language", R.drawable.ic_translate),
-        AI("AI", "Grammar check, Ask AI, your free Groq key", R.drawable.ic_ai_chat),
-        EXTRAS("Extras", "Snippets, calculator, extra letters", R.drawable.ic_set_extras),
+        TRANSLATE("Translation", "Translate button, service, target language", R.drawable.ic_translate, parent = LAYOUT),
+        AI("AI", "Grammar check, Ask AI, your free Groq key", R.drawable.ic_ai_chat, parent = LAYOUT),
+        FUN("Fun mode", "Sound, live numbers, effects", R.drawable.ic_fun, parent = LAYOUT),
+        EXTRAS("Extras", "Snippets, extra letters", R.drawable.ic_set_extras),
         APPEARANCE("Appearance", "Theme, colors, glass, key size and shape, effects", R.drawable.ic_set_palette),
         LOOK_THEME("Theme & mode", "Keyboard theme, light / dark", R.drawable.ic_set_theme, parent = APPEARANCE),
         LOOK_BUILDER("Build your own", "Look, colors, shape, save", R.drawable.ic_add, parent = LOOK_THEME),
@@ -135,9 +136,6 @@ class SettingsActivity : Activity() {
                 ui.toggle("Keep Shift on 123", "Shift stays on when you switch to numbers and back. Caps lock always ends when you return to ABC", "keepcaps", true)
             },
             Item(Page.TYPING, "Double-space period", "dot full stop", group = "Writing") { ui.toggle("Double-space period", "Tap space twice to insert a period", "dblspace", true) },
-            Item(Page.TYPING, "Repeat last line", "again redo termux command previous enter strip button", group = "Writing") {
-                ui.toggle("Repeat last line", "Adds a strip button action that types the last line you sent with Enter again. Pick it under Layout > Strip button", "repeat_last", false) { renderBody() }
-            },
             Item(Page.TYPING, "Space bar cursor", "slide swipe cursor move space", group = "Cursor") { ui.toggle("Space bar cursor", "Slide on the space bar to move the cursor", "spaceslide", true) },
             Item(Page.TYPING, "Cursor loupe", "magnifier loupe cursor space slide glass zoom", group = "Cursor") { ui.toggle("Cursor loupe", "Shows a magnifier with the text around the cursor while you slide on the space bar. Never in password fields.", "cursorloupe", true) },
             Item(Page.TYPING, "Long-press delay", "hold accents alternate characters hint time slow fast ms", group = "Key timing") {
@@ -179,34 +177,31 @@ class SettingsActivity : Activity() {
             Item(Page.EXTRAS, "Manage snippets", "snippets shortcuts add edit delete list", group = "Snippets", visible = { Snippets.enabled(this) }) {
                 ui.value("Manage snippets", "${Snippets.all(this).size} saved") { showSnippets() }
             },
-            Item(Page.EXTRAS, "Calculator", "calculator math calc strip button panel", group = "Calculator") {
-                ui.toggle("Calculator", "Adds a calculator (with a scientific mode) to the strip button. Hold or swipe the button to switch to it.", "calc", false) { renderBody() }
-            },
-            Item(Page.EXTRAS, "Fun mode", "fun mode game streak wpm speed typing space bar pop explosion party sparkle", group = "Fun mode") {
+            Item(Page.FUN, "Fun mode", "fun mode game streak wpm speed typing space bar pop explosion party sparkle", group = "Fun mode") {
                 ui.toggle("Fun mode", "Adds a sparkle button to the strip. Tap it to switch the game on: the space bar shows your speed (wpm) and your streak while you type, then pops when you stop. Counts only, never your text.", FunMode.PREF, false) { renderBody() }
             },
-            Item(Page.EXTRAS, "Fun mode sound", "fun mode sound pop bell chime volume", group = "Fun mode", visible = { FunMode.enabled(this) }) {
+            Item(Page.FUN, "Fun mode sound", "fun mode sound pop bell chime volume", group = "Fun mode", visible = { FunMode.enabled(this) }) {
                 ui.toggle("Sound", "A short bright sound when the space bar pops, and a soft note every ten keys of a streak. Silent mode mutes it.", FunMode.SOUND, true) { if (it) FunSound.preview(this) }
             },
-            Item(Page.EXTRAS, "Live numbers", "fun mode live numbers wpm streak space bar show", group = "Fun mode", visible = { FunMode.enabled(this) }) {
+            Item(Page.FUN, "Live numbers", "fun mode live numbers wpm streak space bar show", group = "Fun mode", visible = { FunMode.enabled(this) }) {
                 ui.toggle("Live numbers", "Show wpm and streak on the space bar while you type, and how far you are from your best wpm (+6 when you are past it, in green). Off: you only see the pop at the end.", FunMode.LIVE, true)
             },
-            Item(Page.EXTRAS, "Streak levels", "fun mode streak levels glow shake fire on fire 25 50 100 combo", group = "Fun mode", visible = { FunMode.enabled(this) }) {
+            Item(Page.FUN, "Streak levels", "fun mode streak levels glow shake fire on fire 25 50 100 combo", group = "Fun mode", visible = { FunMode.enabled(this) }) {
                 ui.toggle("Streak levels", "The space bar changes as your streak climbs: it glows at 25 keys, trembles lightly at 50 and catches fire at 100, each level with a higher note.", FunMode.LEVELS, true)
             },
-            Item(Page.EXTRAS, "Combo warning", "fun mode combo warning blink pause saved streak break", group = "Fun mode", visible = { FunMode.enabled(this) }) {
+            Item(Page.FUN, "Combo warning", "fun mode combo warning blink pause saved streak break", group = "Fun mode", visible = { FunMode.enabled(this) }) {
                 ui.toggle("Combo warning", "The space bar blinks when your pause is almost long enough to end the run. Type again in time and the run is saved.", FunMode.WARN, true)
             },
-            Item(Page.EXTRAS, "Key notes", "fun mode key notes melody pentatonic scale music tone typing sound", group = "Fun mode", visible = { FunMode.enabled(this) }) {
+            Item(Page.FUN, "Key notes", "fun mode key notes melody pentatonic scale music tone typing sound", group = "Fun mode", visible = { FunMode.enabled(this) }) {
                 ui.toggle("Key notes", "Every key plays one note of a pentatonic scale, so typing sounds like a melody. Needs Sound on. Off by default: it can clash with a sound pack.", FunMode.NOTES, false) { if (it) FunSound.previewNote(this) }
             },
-            Item(Page.EXTRAS, "Pop after", "fun mode pop delay stop typing idle quick relaxed", group = "Fun mode", visible = { FunMode.enabled(this) }) {
+            Item(Page.FUN, "Pop after", "fun mode pop delay stop typing idle quick relaxed", group = "Fun mode", visible = { FunMode.enabled(this) }) {
                 ui.segmentRow("Pop after", FunMode.IDLE, "1200", listOf("800" to "Quick", "1200" to "Normal", "2000" to "Relaxed")) { }
             },
-            Item(Page.EXTRAS, "Burst colors", "fun mode burst colors colours theme colorful", group = "Fun mode", visible = { FunMode.enabled(this) }) {
+            Item(Page.FUN, "Burst colors", "fun mode burst colors colours theme colorful", group = "Fun mode", visible = { FunMode.enabled(this) }) {
                 ui.segmentRow("Burst colors", FunMode.COLOR, "mix", listOf("mix" to "Colorful", "accent" to "Theme")) { }
             },
-            Item(Page.EXTRAS, "Your best", "fun mode best record wpm streak", group = "Fun mode", visible = { FunMode.enabled(this) }) {
+            Item(Page.FUN, "Your best", "fun mode best record wpm streak", group = "Fun mode", visible = { FunMode.enabled(this) }) {
                 val w = Prefs.int(this, FunMode.BEST_WPM, 0); val s = Prefs.int(this, FunMode.BEST_STREAK, 0)
                 ui.value("Your best", if (w == 0 && s == 0) "Not yet" else "$w wpm \u00B7 \u00D7$s", "Runs of 15 keys or more count") { }
             },
@@ -333,8 +328,7 @@ class SettingsActivity : Activity() {
                 ui.slider("Bottom spacing", -32, 32, "bottom_pad", 0, listOf("Tight" to -16, "None" to 0, "Small" to 8, "Roomy" to 20)) { refreshPreview() }
             },
             Item(Page.LAYOUT, "Strip button", "word bar capsule button feature translate clipboard text editing emoji settings swipe hold shortcut", group = "Strip and emoji") {
-                val feats = StripFeature.available(this)
-                ui.cycle("Strip button", "strip_feature", StripFeature.current(this).id, feats.map { it.id to it.label }) { refreshPreview() }
+                ui.value("Strip button", StripFeature.current(this).label, "Choose, hide and reorder its features") { stripDialog() }
             },
             Item(Page.LAYOUT, "Emoji key", "emoji smiley picker button", group = "Strip and emoji") { ui.toggle("Emoji key", "Show the emoji button", "emoji", true) { refreshPreview(); renderBody() } },
             Item(Page.LAYOUT, "Emoji key position", "emoji smiley button comma capsule widget place", group = "Strip and emoji", visible = { Prefs.bool(this, "emoji", true) && !Prefs.gboard(this) }) {
@@ -789,6 +783,108 @@ class SettingsActivity : Activity() {
     // ---- AI page: what it is, how to get the free key, the key itself ----
     private var aiTestMsg = ""      // the result of the last key test, under the key row
     private var aiShowGuide = false // "Not yet, show me how" was tapped: the walkthrough replaces the first question
+
+    /** The strip button's features: tap a name to put it on the button, tick to keep it, drag the handle to reorder. */
+    private fun stripDialog() {
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(16.dp, 8.dp, 16.dp, 0) }
+        val off = StripFeature.hidden(this).toMutableSet()
+        var main = StripFeature.current(this).id
+        val names = HashMap<String, TextView>()
+        fun mark() = names.forEach { (id, v) -> v.alpha = if (id in off) 0.45f else 1f; v.paint.isFakeBoldText = id == main; v.invalidate() }
+        fun save() {
+            Prefs.setStr(this, "strip_order", (0 until list.childCount).joinToString(",") { list.getChildAt(it).tag as String })
+            Prefs.setStr(this, "strip_off", off.joinToString(","))
+            Prefs.setStr(this, "strip_feature", main)
+        }
+        val order = Prefs.str(this, "strip_order", "").split(",")
+        val usable = StripFeature.usable(this)
+        off.addAll(StripFeature.values().filter { it !in usable }.map { it.id })
+        var open: Page? = null
+        var dialog: android.app.Dialog? = null
+        for (f in StripFeature.values().sortedBy { f -> order.indexOf(f.id).let { if (it < 0) order.size + f.ordinal else it } }) {
+            val row = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL; tag = f.id }
+            val check = android.widget.CheckBox(this).apply {
+                isChecked = f.id !in off; contentDescription = "Show ${f.label}"
+                setOnCheckedChangeListener { box, on ->
+                    if (on) { off.remove(f.id); enableStripFeature(f) }
+                    else if (names.size - off.size <= 1) box.isChecked = true // one feature has to stay
+                    else {
+                        off.add(f.id)
+                        if (main == f.id) main = names.keys.first { it !in off }
+                    }
+                    mark(); save()
+                }
+            }
+            val name = TextView(this).apply {
+                text = f.label; textSize = 16f; setTextColor(ui.onSurface); setPadding(8.dp, 14.dp, 8.dp, 14.dp)
+                setOnClickListener { if (f.id !in off) { main = f.id; mark(); save() } }
+            }
+            names[f.id] = name
+            val handle = TextView(this).apply {
+                text = "\u2261"; textSize = 24f; setTextColor(ui.onSurface); gravity = android.view.Gravity.CENTER
+                contentDescription = "Drag to move ${f.label}"
+            }
+            var startY = 0f
+            handle.setOnTouchListener { v, e ->
+                when (e.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        v.parent.requestDisallowInterceptTouchEvent(true)
+                        startY = e.rawY; row.alpha = 0.7f
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val i = list.indexOfChild(row)
+                        val step = if (e.rawY - startY > row.height / 2) 1 else if (startY - e.rawY > row.height / 2) -1 else 0
+                        // the neighbor moves, not the dragged row, so the touch is never cancelled
+                        if (step != 0 && i + step in 0 until list.childCount) {
+                            val other = list.getChildAt(i + step)
+                            list.removeViewAt(i + step); list.addView(other, i)
+                            startY += step * row.height
+                        }
+                        row.translationY = e.rawY - startY
+                    }
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                        row.translationY = 0f; row.alpha = 1f; save()
+                    }
+                }
+                true
+            }
+            row.addView(check)
+            row.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
+            val settings = when (f) {
+                StripFeature.TRANSLATE -> Page.TRANSLATE
+                StripFeature.GRAMMAR, StripFeature.ASK_AI -> Page.AI
+                StripFeature.FUN -> Page.FUN
+                else -> null
+            }
+            val more = TextView(this).apply {
+                text = "\u22EE"; textSize = 22f; setTextColor(ui.onSurface); gravity = android.view.Gravity.CENTER
+                contentDescription = "${f.label} settings"
+                visibility = if (settings == null) android.view.View.INVISIBLE else android.view.View.VISIBLE
+                setOnClickListener { open = settings; dialog?.dismiss() }
+            }
+            row.addView(more, LinearLayout.LayoutParams(44.dp, 48.dp))
+            row.addView(handle, LinearLayout.LayoutParams(48.dp, 48.dp))
+            list.addView(row)
+        }
+        mark()
+        val d = ui.dialog("Strip button").setView(android.widget.ScrollView(this).apply { addView(list) })
+            .setPositiveButton("Done", null).show()
+        dialog = d
+        d.setOnDismissListener { refreshPreview(); open?.let { go(it) } ?: renderBody() }
+    }
+
+    /** Switches on what a ticked feature needs. */
+    private fun enableStripFeature(f: StripFeature) {
+        when (f) {
+            StripFeature.TRANSLATE -> Prefs.setBool(this, "translate", true)
+            StripFeature.GRAMMAR, StripFeature.ASK_AI -> Prefs.setBool(this, AiConfig.ON, true)
+            StripFeature.CALC -> Prefs.setBool(this, "calc", true)
+            StripFeature.REPEAT -> Prefs.setBool(this, "repeat_last", true)
+            StripFeature.FUN -> Prefs.setBool(this, FunMode.PREF, true)
+            StripFeature.EMOJI -> { Prefs.setBool(this, "emoji", true); Prefs.setStr(this, "emoji_pos", "capsule") }
+            else -> {}
+        }
+    }
 
     private fun aiPage() {
         body.addView(ui.box(listOf(ui.toggle("AI features",
@@ -1670,7 +1766,7 @@ class SettingsActivity : Activity() {
                 LinearLayout.LayoutParams(0, Metrics.BUTTON_H.dp, 1f).apply { marginStart = 6.dp })
         }, ui.lp())
         body.addView(ui.section("Settings"))
-        body.addView(ui.box(listOf(Page.APPEARANCE, Page.LAYOUT, Page.TYPING, Page.FEEDBACK, Page.TRANSLATE, Page.AI, Page.EXTRAS)
+        body.addView(ui.box(listOf(Page.APPEARANCE, Page.LAYOUT, Page.TYPING, Page.FEEDBACK, Page.EXTRAS)
             .map { p -> pageLink(p) }, inset = ui.tileInset), ui.lp())
         tryHeader = ui.section("Try it").also { body.addView(it) }
         val (wrap, input) = ui.testField(); testInput = input
@@ -1834,8 +1930,9 @@ class SettingsActivity : Activity() {
             Page.TYPING to listOf("suggest", "learn", TypingStats.PREF, "autocap", "keepcaps", "dblspace", "autocorrect", "spaceslide", "cursorloupe",
                 "longpress_ms", "repeat_delay", "repeat_ms", "repeat_last"),
             Page.TRANSLATE to listOf("translate", "tr_provider", "tr_target", "tr_url", "tr_key"),
-            Page.EXTRAS to listOf(Snippets.PREF, "calc", "alts_tr", "alts_pl") + FunMode.KEYS,
-            Page.LAYOUT to listOf("layout_style", "fieldaware", "numrow", "keyhint", "emoji", "emoji_pos", "onehand", "bottom_pad", "strip_feature"),
+            Page.EXTRAS to listOf(Snippets.PREF, "alts_tr", "alts_pl"),
+            Page.FUN to FunMode.KEYS,
+            Page.LAYOUT to listOf("layout_style", "fieldaware", "numrow", "keyhint", "emoji", "emoji_pos", "onehand", "bottom_pad", "strip_feature", "strip_order", "strip_off"),
             Page.FEEDBACK to listOf("haptic", "haptic_strength", "haptic_style", "haptic_engine", "haptic_keytype", "haptic_adaptive", "haptic_release",
                 "haptic_slide", "sound", "sound_style", "sound_vol", WrappedSound.PREF),
             Page.LOOK_THEME to listOf(KbTheme.PREF, "mode"),
