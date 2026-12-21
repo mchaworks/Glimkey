@@ -172,7 +172,7 @@ internal class NoteBuffer(initial: String) {
 }
 
 /** The keyboard's [android.view.inputmethod.InputConnection] while a note is open: everything it types lands in [buf]. */
-internal class NoteConnection(view: View, private val buf: NoteBuffer) : BaseInputConnection(view, false) {
+internal class NoteConnection(view: View, private val buf: NoteBuffer, private val onEnter: (() -> Unit)? = null) : BaseInputConnection(view, false) {
     private val ctx = view.context
 
     override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
@@ -187,7 +187,10 @@ internal class NoteConnection(view: View, private val buf: NoteBuffer) : BaseInp
     override fun setSelection(start: Int, end: Int): Boolean { buf.setSel(start, end); return true }
     override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? = null
     override fun getCursorCapsMode(reqModes: Int): Int = TextUtils.getCapsMode(buf.text, buf.selStart, reqModes)
-    override fun performEditorAction(actionCode: Int): Boolean { buf.insert("\n"); return true }
+    override fun performEditorAction(actionCode: Int): Boolean { enter(); return true }
+
+    /** Enter: a new line in a note; with [onEnter] (Ask AI's question box) it sends instead. */
+    private fun enter() { if (onEnter != null) onEnter.invoke() else buf.insert("\n") }
 
     override fun sendKeyEvent(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return true
@@ -195,7 +198,7 @@ internal class NoteConnection(view: View, private val buf: NoteBuffer) : BaseInp
         when (event.keyCode) {
             KeyEvent.KEYCODE_DEL -> buf.backspace()
             KeyEvent.KEYCODE_FORWARD_DEL -> buf.forwardDelete()
-            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> buf.insert("\n")
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> enter()
             KeyEvent.KEYCODE_DPAD_LEFT ->
                 if (!shift && buf.selStart != buf.selEnd) buf.moveTo(buf.selStart, false)
                 else buf.moveTo(prevOffset(buf.cursor), shift)

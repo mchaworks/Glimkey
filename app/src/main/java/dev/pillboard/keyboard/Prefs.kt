@@ -79,7 +79,7 @@ object Prefs {
     fun exportJson(c: Context): String {
         val out = org.json.JSONObject()
         for ((k, v) in sp(c).all) {
-            if (isStatKey(k) || isDraftKey(k)) continue
+            if (isStatKey(k) || isDraftKey(k) || k == AiConfig.KEY) continue      // the AI key stays on this phone: a backup file is easy to share
             val (t, value) = when (v) {
                 is Boolean -> "b" to v
                 is Int -> "i" to v
@@ -99,7 +99,7 @@ object Prefs {
         val e = sp(c).edit()
         var n = 0
         for (k in o.keys()) {
-            if (isStatKey(k) || isDraftKey(k)) continue      // old backups may still hold weekly counters: never restore them
+            if (isStatKey(k) || isDraftKey(k) || k == AiConfig.KEY) continue      // old backups may still hold weekly counters: never restore them
             if (k == CustomTheme.REV) continue      // a counter of this install: a backed-up value could equal the one the keyboard already built
             val item = o.optJSONObject(k) ?: continue
             when (item.optString("t")) {

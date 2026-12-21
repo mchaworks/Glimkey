@@ -39,6 +39,7 @@ class SettingsActivity : Activity() {
         HOME("Glimkey", ""),
         TYPING("Typing", "Suggestions, auto-correction, cursor, key timing, stats", R.drawable.ic_set_typing),
         TRANSLATE("Translation", "Translate button, service, target language", R.drawable.ic_translate),
+        AI("AI", "Grammar check, Ask AI, your free Groq key", R.drawable.ic_ai_chat),
         EXTRAS("Extras", "Snippets, calculator, extra letters", R.drawable.ic_set_extras),
         APPEARANCE("Appearance", "Theme, colors, glass, key size and shape, effects", R.drawable.ic_set_palette),
         LOOK_THEME("Theme & mode", "Keyboard theme, light / dark", R.drawable.ic_set_theme, parent = APPEARANCE),
@@ -64,7 +65,7 @@ class SettingsActivity : Activity() {
     /** Single source of truth: pages and search both render from this list. */
     private class Item(val page: Page, val title: String, val keys: String, val group: String = "", val visible: () -> Boolean = { true }, val make: () -> View)
 
-    private companion object { const val REPO = "https://github.com/mchaworks/Glimkey" }
+    private companion object { const val REPO = "https://github.com/mchaworks/Glimkey"; const val REQ_NOTIFY = 71 }
 
     private lateinit var ui: SettingsUi
     private lateinit var scroll: ScrollView
@@ -168,6 +169,9 @@ class SettingsActivity : Activity() {
             },
             Item(Page.TRANSLATE, "API key", "translate libre key token", group = "Service", visible = { translateOn() && Translator.provider(this) == Translator.Provider.LIBRE }) {
                 ui.value("API key", if (Prefs.str(this, "tr_key", "").isEmpty()) "Optional" else "Set") { editText("API key", "tr_key", true) }
+            },
+            Item(Page.AI, "AI features", "ai grammar check proofread ask chat assistant groq llama api key") {
+                ui.toggle("AI features", "Adds Grammar check and Ask AI to the word bar button. Needs a free Groq key.", AiConfig.ON, false) { renderBody(animate = true) }
             },
             Item(Page.EXTRAS, "Snippets", "snippets text shortcut expand abbreviation macro replace email", group = "Snippets") {
                 ui.toggle("Snippets", "Type a shortcut like ;mail and a space to swap in your saved text. Never in password fields.", Snippets.PREF, false) { renderBody(animate = true) }
@@ -782,6 +786,108 @@ class SettingsActivity : Activity() {
 
     private fun translateOn() = Prefs.bool(this, "translate", false)
 
+    // ---- AI page: what it is, how to get the free key, the key itself ----
+    private var aiTestMsg = ""      // the result of the last key test, under the key row
+    private var aiShowGuide = false // "Not yet, show me how" was tapped: the walkthrough replaces the first question
+
+    private fun aiPage() {
+        body.addView(ui.box(listOf(ui.toggle("AI features",
+            "Adds Grammar check and Ask AI to the button at the right end of the word bar. Off by default.",
+            AiConfig.ON, false) { renderBody(animate = true) })), ui.lp())
+        if (!AiConfig.enabled(this)) {
+            body.addView(ui.note("Both features use Groq, a service with a free plan, through a key that belongs to you. Switch this on and this page shows how to get one.", top = 12.dp))
+            return
+        }
+        val key = AiConfig.key(this)
+        if (key.isEmpty() && !aiShowGuide) {
+            // ask first: people who already have a Groq key paste it at once, the others get the walkthrough
+            body.addView(ui.section("Do you have a Groq API key?"))
+            body.addView(ui.card(TextView(this).apply {
+                text = "Grammar check and Ask AI run on Groq's free plan, with a key that is yours alone."
+                textSize = 15f; setTextColor(ui.onSurface); setLineSpacing(0f, 1.12f)
+            }), ui.lp())
+            body.addView(ui.button("Yes, I have one", filled = true) { aiKeyDialog() },
+                LinearLayout.LayoutParams(-1, 48.dp).apply { topMargin = 14.dp })
+            body.addView(ui.button("Not yet, show me how", filled = false) { aiShowGuide = true; renderBody(animate = true) },
+                LinearLayout.LayoutParams(-1, 48.dp).apply { topMargin = 10.dp })
+            return
+        }
+        if (key.isEmpty()) {
+            body.addView(ui.section("How to get a free key"))
+            body.addView(ui.card(TextView(this).apply {
+                text = "Glimkey has no AI of its own. It uses Groq, which has a free plan, through a key that is yours alone. " +
+                    "Nothing passes through anyone else's server and there is nothing to pay.\n\n" +
+                    "1.  Tap \u201CGet a free key\u201D and sign up on Groq. Google or GitHub works, and no card is needed.\n" +
+                    "2.  Tap \u201CCreate API Key\u201D, give it any name and copy it.\n" +
+                    "3.  Come back here, tap \u201CAPI key\u201D, paste it and tap Apply."
+                textSize = 15f; setTextColor(ui.onSurface); setLineSpacing(0f, 1.12f)
+            }), ui.lp())
+            body.addView(ui.button("Get a free key", filled = true) { openUrl(AiConfig.KEYS_URL) },
+                LinearLayout.LayoutParams(-1, 48.dp).apply { topMargin = 14.dp })
+        }
+        body.addView(ui.section("Your key"))
+        val rows = arrayListOf(
+            ui.value("API key", if (key.isEmpty()) "Not set" else "Saved \u00B7 ${AiConfig.hint(key)}") { aiKeyDialog() },
+            ui.choice("Model", AiConfig.MODEL, AiConfig.DEFAULT_MODEL, AiConfig.MODELS) { },
+        )
+        if (key.isNotEmpty()) rows.add(ui.action("Test connection") { aiTest() })
+        body.addView(ui.box(rows), ui.lp())
+        if (aiTestMsg.isNotEmpty()) body.addView(ui.note(aiTestMsg, top = 10.dp))
+        body.addView(ui.section("Using it"))
+        body.addView(ui.note(
+            "Tap the button at the right end of the word bar (swipe it, or hold it to see every feature) and pick Grammar check or Ask AI.\n\n" +
+            "Grammar check marks what it would change: removed words in red, their replacements in green. Fix all applies them.\n\n" +
+            "Ask AI: type your question in its box and press Enter. Insert puts the answer into the app.\n\n" +
+            "Only the text you check or the question you ask is sent, only when you use it, and never in password fields. Glimkey keeps no history. " +
+            "The free plan has daily limits: if you reach one, wait a little and try again. The key stays on this phone and is left out of backups.",
+            top = 4.dp))
+    }
+
+    /** The key dialog: paste (or type) the key, Apply saves it and tests it at once. */
+    private fun aiKeyDialog() {
+        val input = EditText(this).apply {
+            setText(AiConfig.key(this@SettingsActivity)); setSingleLine()
+            setTextColor(ui.onSurface); setHintTextColor(ui.onSurfaceVar); textSize = 16f
+            setPadding(16.dp, 12.dp, 16.dp, 12.dp)
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 16.dp.toFloat(); setColor(ui.inputBg) }
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = "gsk_\u2026"
+        }
+        val wrap = FrameLayout(this).apply { setPadding(20.dp, 8.dp, 20.dp, 0); addView(input, FrameLayout.LayoutParams(-1, -2)) }
+        val d = ui.dialog("Groq API key").setView(wrap)
+            .setPositiveButton("Apply") { _, _ ->
+                val v = input.text.toString().trim()
+                Prefs.setStr(this, AiConfig.KEY, v)
+                if (v.isEmpty()) { aiTestMsg = ""; renderBody(animate = true) } else aiTest()
+            }
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Paste", null)
+            .create()
+        d.setOnShowListener {
+            d.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+                if (t.isNotEmpty()) { input.setText(t); input.setSelection(t.length) }
+            }
+        }
+        d.show()
+        ui.tint(d)
+    }
+
+    /** Saves nothing: one tiny request with the saved key, so a wrong key shows up now and not on the first question. */
+    private fun aiTest() {
+        aiTestMsg = "Testing\u2026"
+        if (page == Page.AI) renderBody(animate = true)
+        Thread {
+            val msg = try { AiClient.test(this); "Connected \u2713 The key works." } catch (e: Exception) { AiClient.explain(e) }
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                aiTestMsg = msg
+                if (page == Page.AI) renderBody(animate = true)
+            }
+        }.start()
+    }
+
     private fun openUrl(url: String) {
         try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (_: Exception) {}
     }
@@ -816,6 +922,7 @@ class SettingsActivity : Activity() {
         val downloading = upd == Upd.DOWNLOADING
         val ready = upd == Upd.READY
         updBar = null; updSubView = null
+        UpdateNotifier.cancel(this)         // you are looking at the update: its notification has done its job
         val mine = buildCode()
         val headline = when (upd) {
             Upd.IDLE, Upd.CHECKING -> "Checking for updates"
@@ -872,6 +979,15 @@ class SettingsActivity : Activity() {
         val rows = mutableListOf<View>(ui.info("Installed", "Build $mine · ${versionName()}"))
         if (upd == Upd.AVAILABLE || upd == Upd.UP_TO_DATE || upd == Upd.DOWNLOADING || upd == Upd.READY) rows += ui.info("Latest", "Build $updBuild" + if (updDate.isNotEmpty()) " · $updDate" else "")
         body.addView(ui.box(rows), ui.lp())
+        body.addView(ui.box(listOf(ui.toggle("Tell me about updates",
+            "Once a day, when the keyboard opens, Glimkey checks GitHub for a new build and shows one quiet notification. Off by default.",
+            UpdateNotifier.ON, false) { on ->
+            if (on) {
+                UpdateNotifier.checkSoon(this)
+                if (Build.VERSION.SDK_INT >= 33 && !UpdateNotifier.allowed(this)) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
+                else if (!UpdateNotifier.allowed(this)) android.widget.Toast.makeText(this, "Notifications for Glimkey are off in system settings", android.widget.Toast.LENGTH_LONG).show()
+            }
+        })), LinearLayout.LayoutParams(-1, -2).apply { topMargin = 14.dp })
         body.addView(ui.note("On this page Glimkey reads and downloads releases from github.com. Nothing about you is sent.", top = 12.dp))
         if (upd == Upd.IDLE) body.post { if (page == Page.UPDATE) checkUpdate() }
         syncChangelogSheet()
@@ -1151,6 +1267,7 @@ class SettingsActivity : Activity() {
             if (savedInstanceState != null) s.start(80L) else content.postDelayed({ s.start() }, Opening.MAX_MS + 500L)
         }
         maybeShowWhatsNew()
+        if (savedInstanceState == null) openFromIntent(intent)
         if (savedInstanceState?.getBoolean("studio_open") == true && setup == null) content.post { if (!isDestroyed && !isFinishing) openStudio() }
         scroll.doOnLayout { splashReady = true }      // rows are laid out: the splash can let go
         searchBar.post { (searchBar as? GlassBar)?.pulse(900) }
@@ -1289,6 +1406,26 @@ class SettingsActivity : Activity() {
 
     override fun onResume() { super.onResume(); updateStatus(animate = true); resumeInstall(); setup?.refresh() }
 
+    /** The "new build" notification opens Settings straight on the Update page. */
+    private fun openFromIntent(i: Intent?) {
+        if (i == null) return
+        val target = when (i.getStringExtra(UpdateNotifier.EXTRA_OPEN)) { "update" -> Page.UPDATE; "ai" -> Page.AI; else -> return }
+        i.removeExtra(UpdateNotifier.EXTRA_OPEN)
+        content.post { if (!isDestroyed && !isFinishing && setup == null && page != target) go(target) }
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); openFromIntent(intent) }
+
+    /** Android 13+ asked for the notification permission; a no leaves the switch off so it never says one thing and does another. */
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_NOTIFY && !UpdateNotifier.allowed(this)) {
+            Prefs.setBool(this, UpdateNotifier.ON, false)
+            android.widget.Toast.makeText(this, "Allow notifications for Glimkey to get update alerts", android.widget.Toast.LENGTH_LONG).show()
+            if (page == Page.UPDATE) buildBody()
+        }
+    }
+
     private fun updateStatus(animate: Boolean = false) {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
@@ -1421,12 +1558,13 @@ class SettingsActivity : Activity() {
             page == Page.APPEARANCE -> appearanceHub()
             page == Page.LOOK_BUILDER -> builderIntro()
             page == Page.UPDATE -> updatePage()
+            page == Page.AI -> aiPage()
             page == Page.ABOUT -> {
                 body.addView(ui.section("Project"))
                 body.addView(ui.box(listOf(aboutItem("Changelog"), aboutItem("Source code"), aboutItem("Report an issue")), inset = ui.tileInset), ui.lp())
                 body.addView(ui.section("Legal and credits"))
                 body.addView(ui.box(listOf(aboutItem("License"), aboutItem("Font"), aboutItem("Key sounds"))), ui.lp())
-                body.addView(ui.note("Version ${versionName()} · Made with care, on-device only. Nothing you type leaves your phone unless Translation is on.", top = 12.dp))
+                body.addView(ui.note("Version ${versionName()} · Made with care, on-device only. Nothing you type leaves your phone unless Translation or AI features are on.", top = 12.dp))
             }
             else -> {
                 // one card per group (the list order is the display order), each under its own small label
@@ -1531,7 +1669,7 @@ class SettingsActivity : Activity() {
                 LinearLayout.LayoutParams(0, Metrics.BUTTON_H.dp, 1f).apply { marginStart = 6.dp })
         }, ui.lp())
         body.addView(ui.section("Settings"))
-        body.addView(ui.box(listOf(Page.APPEARANCE, Page.LAYOUT, Page.TYPING, Page.FEEDBACK, Page.TRANSLATE, Page.EXTRAS)
+        body.addView(ui.box(listOf(Page.APPEARANCE, Page.LAYOUT, Page.TYPING, Page.FEEDBACK, Page.TRANSLATE, Page.AI, Page.EXTRAS)
             .map { p -> pageLink(p) }, inset = ui.tileInset), ui.lp())
         tryHeader = ui.section("Try it").also { body.addView(it) }
         val (wrap, input) = ui.testField(); testInput = input

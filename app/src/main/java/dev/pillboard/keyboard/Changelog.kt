@@ -12,6 +12,11 @@ object Changelog {
             "Combo warning: when your pause is almost long enough to end the run, the space bar blinks softly with a red outline. Type again in time and a mint ring closes on it with a small SAVED and two quick notes. Switch it off under Extras > Fun mode > Combo warning",
             "Key notes (off by default): every key plays one note of a pentatonic scale, lowest on the space bar and rising from left to right across the keyboard, so typing sounds like a melody. Turn it on under Extras > Fun mode > Key notes. It needs Sound on and can clash with a sound pack",
             "Fixed the Update page showing only \"Something went wrong\": when GitHub limits requests or blocks its API, Glimkey now reads the release from github.com instead, and when it still fails the page says why (no connection, GitHub limiting requests, no release yet)",
+            "Update notification (off by default): under Update, switch on Tell me about updates and Glimkey checks GitHub once a day, only when the keyboard opens, and shows one quiet notification when a new build is out. Tapping it opens the Update page. No background service, nothing about you is sent",
+            "AI features (off by default): switch them on under AI and two new features join the button at the right end of the word bar. They use Groq's free plan with a key you paste in yourself, and the AI page walks you through getting one",
+            "Grammar check: opens a dock like Translate, reads the field and marks what it would change, removed words in red and their replacements in green. Fix all applies them, and it never overwrites text you changed in the meantime",
+            "Ask AI: a chat in the same dock. Type your question in its box with the keyboard, Enter sends, and Insert puts the answer into the app. New chat clears it, and nothing is kept once the dock closes",
+            "Text is sent only while you use one of them, only to Groq and never in password fields. The key stays on the phone and is left out of backups",
         )),
         Entry("Fun mode", listOf(
             "New strip button: Fun mode (a sparkle). Turn it on under Settings > Extras > Fun mode, then hold or swipe the strip button to pick it. Tap it to switch the game on or off",
