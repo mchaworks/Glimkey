@@ -575,9 +575,7 @@ class PillboardService : InputMethodService() {
             else -> null
         }
 
-        if (translateMode && aiFull) {
-            // the AI dock stands where the keys were
-        } else if (grid) {
+        if (grid) {          // the AI dock sits above the keys now: they stay usable while an answer or a grammar result is open
             r.addView(buildEmojiGrid(keyH))
         } else if (numpad) {
             for (digits in listOf("123", "456", "789")) r.addView(rowOf { gap(1f); chars(digits, keyH); gap(1f) })
@@ -1950,43 +1948,50 @@ class PillboardService : InputMethodService() {
         return LinearLayout(themed).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = true
+            // reading an answer or a grammar result: a solid card, so the app behind the glass shell never shows through the text
+            if (aiFull) background = GradientDrawable().apply {
+                setColor(androidx.core.graphics.ColorUtils.blendARGB(tokens.background or 0xFF000000.toInt(), tokens.keyText or 0xFF000000.toInt(), 0.07f))
+                cornerRadius = (tokens.containerRadius - 3.dp).coerceIn(24.dp.toFloat(), 34.dp.toFloat())   // concentric with the shell
+            }
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, trDockH).apply { setMargins(3.dp, 0, 3.dp, 3.dp) }
             addView(content, LinearLayout.LayoutParams(MATCH_PARENT, trDockH))
         }.also { trDock = it }
     }
 
-    private fun aiHolder(v: View) = FrameLayout(themed).apply { addView(v, FrameLayout.LayoutParams(34.dp, 34.dp, Gravity.CENTER)) }
+    private fun aiHolder(v: View) = FrameLayout(themed).apply { addView(v, FrameLayout.LayoutParams(38.dp, 38.dp, Gravity.CENTER)) }
     private fun aiPill(v: View) = FrameLayout(themed).apply { addView(v, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT).apply { setMargins(2.dp, 2.dp, 2.dp, 2.dp) }) }
     private fun aiGlyph(glyph: String, desc: String, size: Float = 16f, onClick: () -> Unit) = TextView(themed).apply {
         text = glyph; textSize = size; gravity = Gravity.CENTER
         setTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(tokens.keyText, 0xD9)); contentDescription = desc
-        background = AiFx.soft(tokens.keyText, 0x1A, 17.dp.toFloat())
+        background = AiFx.soft(tokens.keyText, 0x1A, 19.dp.toFloat())
         setOnClickListener { onClick() }
     }
 
     // ---- Grammar check ----
 
-    /** ✕, "Grammar", what it found, ↻ and Fix all on top; the text with its changes marked on the card below (tap it to fix). */
+    /** One row in the suggestion strip, so the keys stay whole: ✕, the text with its changes marked (tap it to fix), ↻ and Fix all. */
     private fun buildGrammarDock(): LinearLayout {
         val closeH = aiHolder(aiGlyph("\u2715", "Close grammar check") { stopTranslate() })
         val againH = aiHolder(aiGlyph("\u21BB", "Check again", 19f) { aiCheck() })
-        val status = BlurTextView(themed).apply {
-            textSize = 13f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-            setTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(tokens.keyText, 0xA8))
-        }
         val fix = noteBtn("Fix all", primary = true) { aiApply() }
         aiAccent(fix)
-        aiStatus = status; aiAct = fix
-        val row = aiHeader("Grammar", status, againH, closeH)
-        val card = aiResultCard { aiApply() }
-        val content = LinearLayout(themed).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(8.dp, 6.dp, 8.dp, 4.dp)
-            addView(row, LinearLayout.LayoutParams(MATCH_PARENT, 36.dp))
-            addView(card, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = 6.dp })
-            addView(fix, LinearLayout.LayoutParams(MATCH_PARENT, 44.dp).apply { topMargin = 6.dp })
+        val dots = AiFx.Dots(themed).apply { visibility = View.GONE }
+        val t = TextView(themed).apply {
+            textSize = 15f; setTextColor(tokens.keyText); maxLines = 1; gravity = Gravity.CENTER_VERTICAL
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setOnClickListener { aiApply() }
         }
-        val dock = aiAssembleDock(content, listOf(row, card, fix))
+        aiText = t; aiDots = dots; aiAct = fix; aiStatus = null; aiScroll = null; aiQ = null
+        val content = LinearLayout(themed).apply {
+            orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
+            setPadding(4.dp, 0, 6.dp, 0)
+            addView(closeH, LinearLayout.LayoutParams(38.dp, MATCH_PARENT))
+            addView(dots, LinearLayout.LayoutParams(30.dp, 14.dp).apply { marginStart = 4.dp })
+            addView(t, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { marginStart = 6.dp; marginEnd = 4.dp })
+            addView(againH, LinearLayout.LayoutParams(38.dp, MATCH_PARENT))
+            addView(fix, LinearLayout.LayoutParams(WRAP_CONTENT, 38.dp).apply { marginStart = 4.dp })
+        }
+        val dock = aiAssembleDock(content, listOf(closeH, t, againH, fix))
         content.translationY = 0f
         aiShowGrammar(animate = false)
         return dock
@@ -1997,7 +2002,7 @@ class PillboardService : InputMethodService() {
         val (label, body) = when (aiState) {
             AiState.IDLE -> "" to "Type something in the field, then tap \u21BB"
             AiState.LOADING -> "Checking\u2026" to aiOrig
-            AiState.OK -> (if (aiChanges == 0) "Looks good \u2713" else if (aiChanges == 1) "1 fix" else "$aiChanges fixes") to (aiDiff ?: "")
+            AiState.OK -> (if (aiChanges == 0) "Looks good \u2713" else if (aiChanges == 1) "1 fix" else "$aiChanges fixes") to (if (aiChanges == 0) "Looks good \u2713" else (aiDiff ?: ""))
             AiState.ERROR -> "" to aiMsg
         }
         t.text = body
@@ -2080,7 +2085,7 @@ class PillboardService : InputMethodService() {
             }
             content.orientation = LinearLayout.VERTICAL
             content.setPadding(8.dp, 8.dp, 8.dp, 8.dp)
-            content.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, 36.dp))
+            content.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, 40.dp))
             content.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = 8.dp; bottomMargin = 8.dp })
             content.addView(buttons, LinearLayout.LayoutParams(MATCH_PARENT, 44.dp))
             parts = listOf(header, card, buttons)
@@ -2096,10 +2101,12 @@ class PillboardService : InputMethodService() {
             }
             val send = noteBtn("\u2191", primary = true) { aiPrimary() }
             aiAccent(send); aiAct = send
+            send.setPadding(0, 0, 0, 0)   // a 32dp circle: no side padding, so the arrow stays whole
             val bar = LinearLayout(themed).apply {
-                background = AiFx.soft(tokens.keyText, 0x18, 20.dp.toFloat())
+                background = AiFx.soft(tokens.keyText, 0x18, 19.dp.toFloat())
+                gravity = Gravity.CENTER_VERTICAL
                 addView(inCard, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-                addView(send, LinearLayout.LayoutParams(44.dp, MATCH_PARENT))
+                addView(send, LinearLayout.LayoutParams(32.dp, 32.dp).apply { setMargins(3.dp, 3.dp, 3.dp, 3.dp) })
             }
             content.gravity = Gravity.CENTER_VERTICAL
             content.addView(closeH, LinearLayout.LayoutParams(40.dp, MATCH_PARENT))
@@ -2211,8 +2218,8 @@ class PillboardService : InputMethodService() {
     /** The AI dock never changes the window or the keys: typing uses just the strip's room, reading covers the keys. */
     private var aiView = false
     private var aiSpace = 0
-    private val aiFull get() = aiKind == 1 || (aiKind == 2 && aiView)
-    private val trDockH get() = when { aiKind == 0 -> trDockDp.dp; aiFull -> aiSpace.coerceAtLeast(176.dp); else -> trStripH }
+    private val aiFull get() = aiKind == 2 && aiView
+    private val trDockH get() = when { aiKind == 0 -> trDockDp.dp; aiFull -> 156.dp; else -> trStripH }   // header, a scrolling result card and the buttons; the key rows give up the rest
     /** Timeline of the dock and language picker morphs: the same length and curve as the label and keycap morphs, no spring, no overshoot. */
     private val trSpring = TimelineEase(BlurTextTokens.TOTAL_MS, BlurTextTokens.inEase)
     // stagger of the dock's parts when it opens (ms after the morph starts): the row left to right, then the result card
